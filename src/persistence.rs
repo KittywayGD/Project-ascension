@@ -20,8 +20,11 @@ use serde::{Deserialize, Serialize};
 use crate::building::placement::PlacedBuildings;
 use crate::inventory::Inventory;
 use crate::simulation::sim_world::SimWorld;
-use crate::world::generation::{WORLDGEN_VERSION, WorldSeed};
+use crate::world::generation::{
+    COMPATIBLE_WORLDGEN_VERSIONS, LEGACY_SIZE_M, WORLD_SIZES_M, WORLDGEN_VERSION, WorldSeed,
+};
 use crate::world::rocks::RockId;
+use crate::world::vegetation::PlantId;
 
 /// Version du format. À incrémenter (avec une migration) à chaque changement incompatible.
 pub const SAVE_VERSION: u32 = 1;
@@ -41,6 +44,12 @@ pub struct SaveMeta {
     pub seed: WorldSeed,
     /// Version de génération du monde : une autre version donnerait un autre relief.
     pub worldgen_version: u32,
+    /// Côté de la carte, en mètres (absent des parties d'avant l'île de 8 km : 512 m).
+    #[serde(default = "legacy_world_size")]
+    pub world_size_m: u32,
+    /// Monde à biomes (absent des parties d'avant les biomes : `false`, carte inchangée).
+    #[serde(default)]
+    pub biomes: bool,
     /// Mode créatif : construction gratuite, tout débloqué.
     pub creative: bool,
     /// Dates en secondes Unix.
@@ -48,6 +57,10 @@ pub struct SaveMeta {
     pub saved_unix: u64,
     /// Temps simulé total, en ticks.
     pub ticks: u64,
+}
+
+fn legacy_world_size() -> u32 {
+    LEGACY_SIZE_M
 }
 
 /// État du joueur.
@@ -69,6 +82,9 @@ pub struct SaveGame {
     pub sim: SimWorld,
     pub placed: PlacedBuildings,
     pub destroyed_rocks: BTreeSet<RockId>,
+    /// Plantes récoltées (absent des parties d'avant la végétation).
+    #[serde(default)]
+    pub harvested_plants: BTreeSet<PlantId>,
 }
 
 /// En-tête seul (les autres champs du fichier sont ignorés à la lecture).
@@ -90,6 +106,8 @@ pub enum SaveError {
     TooOld(u32),
     /// Monde généré par une autre version du générateur.
     WorldGenMismatch(u32),
+    /// Taille de carte que ce jeu ne sait pas générer.
+    UnknownWorldSize(u32),
 }
 
 impl SaveError {
@@ -104,9 +122,12 @@ impl SaveError {
             }
             SaveError::TooOld(v) => format!("format {v} trop ancien, sans conversion disponible"),
             SaveError::WorldGenMismatch(v) => format!(
-                "monde créé avec le générateur v{v}, ce jeu utilise la v{} : le relief serait différent",
+                "monde créé avec le générateur v{v}, ce jeu utilise la v{} : le terrain ou les gisements seraient différents",
                 WORLDGEN_VERSION.0
             ),
+            SaveError::UnknownWorldSize(size) => {
+                format!("carte de {size} m, que ce jeu ne sait pas générer")
+            }
         }
     }
 }
@@ -225,8 +246,13 @@ fn check_versions(version: u32, meta: &SaveMeta) -> Result<(), SaveError> {
     if version < SAVE_VERSION {
         return Err(SaveError::TooOld(version));
     }
-    if meta.worldgen_version != WORLDGEN_VERSION.0 {
+    if meta.worldgen_version != WORLDGEN_VERSION.0
+        && !COMPATIBLE_WORLDGEN_VERSIONS.contains(&meta.worldgen_version)
+    {
         return Err(SaveError::WorldGenMismatch(meta.worldgen_version));
+    }
+    if !WORLD_SIZES_M.contains(&meta.world_size_m) {
+        return Err(SaveError::UnknownWorldSize(meta.world_size_m));
     }
     Ok(())
 }
@@ -334,7 +360,7 @@ mod tests {
     use crate::inventory::ItemKind;
     use crate::player::INVENTORY_SLOTS;
     use crate::world::deposits::{DepositConfig, DepositField};
-    use crate::world::generation::{HeightField, WorldGenConfig};
+    use crate::world::generation::{HeightField, ISLAND_SIZE_M, WorldGenConfig};
     use crate::world::rocks::{RockConfig, RockField};
 
     /// Dossier temporaire propre à un test.
@@ -368,6 +394,8 @@ mod tests {
                 name: "Île d'essai".into(),
                 seed,
                 worldgen_version: WORLDGEN_VERSION.0,
+                world_size_m: LEGACY_SIZE_M,
+                biomes: false,
                 creative: false,
                 created_unix: 1,
                 saved_unix: 2,
@@ -383,6 +411,7 @@ mod tests {
             sim,
             placed,
             destroyed_rocks: [RockId(3), RockId(9)].into(),
+            harvested_plants: [PlantId(1), PlantId(40)].into(),
         }
     }
 
@@ -392,6 +421,7 @@ mod tests {
         let mut reloaded = from_ron(&to_ron(&original).unwrap()).unwrap();
         assert_eq!(reloaded.player, original.player);
         assert_eq!(reloaded.destroyed_rocks, original.destroyed_rocks);
+        assert_eq!(reloaded.harvested_plants, original.harvested_plants);
         for _ in 0..3_000 {
             original.sim.step();
             reloaded.sim.step();
@@ -428,6 +458,41 @@ mod tests {
             from_ron(&to_ron(&save).unwrap()),
             Err(SaveError::WorldGenMismatch(_))
         ));
+    }
+
+    /// Les parties d'avant l'île de 8 km n'ont pas de taille : elles gardent leur carte de 512 m.
+    #[test]
+    fn saves_without_a_size_are_legacy_maps() {
+        let save = running_game(0);
+        let text = to_ron(&save).unwrap();
+        let old = text.replace("world_size_m: 512,", "");
+        assert_ne!(old, text, "champ présent dans le texte");
+        assert_eq!(from_ron(&old).unwrap().meta.world_size_m, LEGACY_SIZE_M);
+        let mut odd = save;
+        odd.meta.world_size_m = 1000;
+        assert_eq!(
+            from_ron(&to_ron(&odd).unwrap()).unwrap_err(),
+            SaveError::UnknownWorldSize(1000)
+        );
+    }
+
+    /// Les îles d'avant les biomes n'ont pas ce champ : elles gardent leur relief d'origine.
+    #[test]
+    fn saves_without_biomes_keep_their_original_island() {
+        let mut save = running_game(0);
+        save.meta.world_size_m = ISLAND_SIZE_M;
+        save.meta.worldgen_version = 4;
+        save.meta.biomes = true;
+        let text = to_ron(&save).unwrap();
+        let old = text.replace("biomes: true,", "");
+        assert_ne!(old, text, "champ présent dans le texte");
+        let meta = from_ron(&old).unwrap().meta;
+        assert!(!meta.biomes);
+        assert_eq!(
+            WorldGenConfig::saved(meta.world_size_m, meta.biomes),
+            WorldGenConfig::island(ISLAND_SIZE_M)
+        );
+        assert!(from_ron(&text).unwrap().meta.biomes);
     }
 
     #[test]

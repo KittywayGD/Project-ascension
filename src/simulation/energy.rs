@@ -18,7 +18,7 @@ use super::sim_world::BuildingId;
 /// Portée de connexion d'un poteau, en mètres (entre centres).
 pub const POLE_RANGE_M: f32 = 10.0;
 
-/// Puissance fournie par un générateur allumé, en watts.
+/// Puissance fournie par un générateur créatif allumé, sans combustible, en watts.
 pub const GENERATOR_POWER_W: u64 = 100_000;
 
 /// Un bâtiment vu par le réseau électrique.
@@ -167,12 +167,30 @@ impl PowerGrid {
         }
     }
 
+    /// Charge (millièmes) du réseau d'un bâtiment : part de la puissance offerte qui est
+    /// demandée, au plus 1000. Les générateurs à combustible brûlent en proportion.
+    pub fn load_of(&self, id: BuildingId) -> u32 {
+        self.network_of(id)
+            .and_then(|n| self.network(n))
+            .map_or(0, |n| load(n.produced_w, n.demanded_w))
+    }
+
     /// Alimentation (millièmes) du réseau d'un bâtiment ; 0 s'il n'est dans aucun réseau.
     pub fn satisfaction_of(&self, id: BuildingId) -> u32 {
         self.network_of(id)
             .and_then(|n| self.network(n))
             .map_or(0, |n| n.satisfaction)
     }
+}
+
+/// `min(1000, 1000 × demandé / produit)`, arrondi au supérieur (un générateur ne fournit
+/// jamais moins que ce qui est consommé) ; 0 sans production.
+pub fn load(produced_w: u64, demanded_w: u64) -> u32 {
+    let full = u64::from(FULL_POWER);
+    if produced_w == 0 {
+        return 0;
+    }
+    (demanded_w * full).div_ceil(produced_w).min(full) as u32
 }
 
 /// `min(1000, 1000 × produit / demandé)`, arrondi à l'inférieur ; 1000 sans demande.

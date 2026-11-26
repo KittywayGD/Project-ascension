@@ -2,7 +2,7 @@
 //!
 //! Le hub accepte tout objet qu'on lui apporte (convoyeur ou à la main) et le
 //! **consomme** : l'objet quitte le jeu et est compté. Les livraisons, cumulées sur tous
-//! les hubs, débloquent les paliers de l'arbre technologique (`tech.rs`).
+//! les hubs, valident les recherches de l'arbre technologique (`tech.rs`).
 
 use std::collections::{BTreeMap, VecDeque};
 

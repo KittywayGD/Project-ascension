@@ -14,8 +14,10 @@ use std::collections::BTreeSet;
 use bevy::math::Vec3;
 use serde::{Deserialize, Serialize};
 
+use super::biome::Biome;
 use super::generation::{HeightField, WorldSeed};
 use super::noise::SplitMix64;
+use super::spatial::SpatialGrid;
 use crate::collision::Obstacle;
 
 /// Identifiant stable d'un rocher : son rang dans l'ordre de génération.
@@ -85,14 +87,46 @@ impl Default for RockConfig {
     }
 }
 
+/// Rochers d'un biome : multiplicateurs de probabilité, de rayon et de hauteur.
+fn biome_rocks(biome: Biome) -> (f64, f32, f32) {
+    match biome {
+        Biome::Meadow => (0.6, 1.0, 1.0),
+        Biome::Forest => (0.7, 1.0, 0.9),
+        // Colonnes de grès.
+        Biome::Badlands => (0.9, 0.9, 1.7),
+        Biome::Marsh => (0.2, 0.8, 0.7),
+        // Éboulis de granit.
+        Biome::Mountains => (2.0, 1.5, 1.0),
+    }
+}
+
 /// Tous les rochers du monde et ceux qui ont été détruits.
 #[derive(Debug, Clone)]
 pub struct RockField {
     rocks: Vec<Rock>,
     destroyed: BTreeSet<RockId>,
+    /// Rochers rangés par case de carte, pour les recherches de voisinage.
+    grid: SpatialGrid,
+    /// Plus grand rayon de rocher : marge des recherches de voisinage.
+    max_radius: f32,
 }
 
 impl RockField {
+    /// Champ de rochers déjà placés, indexé pour une carte de côté `size_m`.
+    pub fn from_rocks(rocks: Vec<Rock>, size_m: u32) -> Self {
+        let mut grid = SpatialGrid::new(size_m);
+        for rock in &rocks {
+            grid.insert(rock.id.0, rock.x, rock.z);
+        }
+        let max_radius = rocks.iter().map(|r| r.radius).fold(0.0, f32::max);
+        Self {
+            rocks,
+            destroyed: BTreeSet::new(),
+            grid,
+            max_radius,
+        }
+    }
+
     pub fn generate(seed: WorldSeed, field: &HeightField, config: &RockConfig) -> Self {
         let half = field.config().half_size();
         let cells = (field.config().size_m as f32 / config.cell_m) as u32;
@@ -109,12 +143,15 @@ impl RockField {
                 let size = rng.next_f64() as f32;
                 let aspect = rng.next_f64() as f32;
                 let yaw = rng.next_f64() as f32 * std::f32::consts::TAU;
-                if roll >= config.chance {
+                let x = (cx as f32 + u) * config.cell_m - half;
+                let z = (cz as f32 + v) * config.cell_m - half;
+                // Sans biomes : les multiplicateurs valent 1, rien ne change.
+                let (more, wider, taller) =
+                    field.biome_at(x, z).map_or((1.0, 1.0, 1.0), biome_rocks);
+                if roll >= config.chance * more {
                     continue;
                 }
 
-                let x = (cx as f32 + u) * config.cell_m - half;
-                let z = (cz as f32 + v) * config.cell_m - half;
                 let ground = field.height_at(x, z);
                 let slope = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]
                     .iter()
@@ -129,9 +166,10 @@ impl RockField {
                 }
 
                 // Beaucoup de petits rochers, quelques gros.
-                let radius =
-                    config.min_radius_m + (config.max_radius_m - config.min_radius_m) * size * size;
-                let height = radius * (0.8 + 0.6 * aspect);
+                let radius = (config.min_radius_m
+                    + (config.max_radius_m - config.min_radius_m) * size * size)
+                    * wider;
+                let height = radius * (0.8 + 0.6 * aspect) * taller;
                 rocks.push(Rock {
                     id: RockId(rocks.len() as u32),
                     x,
@@ -145,10 +183,7 @@ impl RockField {
             }
         }
 
-        Self {
-            rocks,
-            destroyed: BTreeSet::new(),
-        }
+        Self::from_rocks(rocks, field.config().size_m)
     }
 
     /// Tous les rochers générés, détruits compris.
@@ -157,6 +192,7 @@ impl RockField {
     }
 
     /// Rochers encore présents.
+    #[cfg(test)]
     pub fn live(&self) -> impl Iterator<Item = &Rock> {
         self.rocks
             .iter()
@@ -181,9 +217,37 @@ impl RockField {
         self.get(id).is_some() && self.destroyed.insert(id)
     }
 
-    /// Rochers présents, vus comme obstacles cylindriques pour les collisions.
-    pub fn obstacles(&self) -> impl Iterator<Item = Obstacle> + '_ {
-        self.live().map(|rock| Obstacle::Circle {
+    /// Rochers, détruits compris, dont le bord peut être à moins de `reach` de (x, z)
+    /// (sur-ensemble : à filtrer avec la distance voulue).
+    pub fn candidates(&self, x: f32, z: f32, reach: f32) -> impl Iterator<Item = &Rock> + '_ {
+        self.grid
+            .query(x, z, reach + self.max_radius)
+            .map(|index| &self.rocks[index as usize])
+    }
+
+    /// Rochers présents dont le bord peut être à moins de `reach` de (x, z).
+    pub fn near(&self, x: f32, z: f32, reach: f32) -> impl Iterator<Item = &Rock> + '_ {
+        self.candidates(x, z, reach)
+            .filter(|rock| !self.destroyed.contains(&rock.id))
+    }
+
+    /// Rochers présents de la case de carte (bx, bz) (voir [`SpatialGrid`]).
+    pub fn in_bucket(&self, bx: usize, bz: usize) -> impl Iterator<Item = &Rock> + '_ {
+        self.grid
+            .bucket(bx, bz)
+            .iter()
+            .map(|&index| &self.rocks[index as usize])
+            .filter(|rock| !self.destroyed.contains(&rock.id))
+    }
+
+    /// Rochers présents à moins de `reach` de (x, z), vus comme obstacles cylindriques.
+    pub fn obstacles_near(
+        &self,
+        x: f32,
+        z: f32,
+        reach: f32,
+    ) -> impl Iterator<Item = Obstacle> + '_ {
+        self.near(x, z, reach).map(|rock| Obstacle::Circle {
             x: rock.x,
             z: rock.z,
             radius: rock.radius,
@@ -199,7 +263,7 @@ impl RockField {
         direction: Vec3,
         max_distance: f32,
     ) -> Option<(RockId, f32)> {
-        self.live()
+        self.near(origin.x, origin.z, max_distance)
             .filter_map(|rock| {
                 ray_ellipsoid(origin, direction, rock.center(), rock.half_extents())
                     .map(|t| (rock.id, t))
@@ -232,7 +296,12 @@ impl RockField {
 
 /// Distance d'intersection d'un rayon avec un ellipsoïde aligné sur les axes.
 /// On se ramène à une sphère unité en divisant par les demi-axes.
-fn ray_ellipsoid(origin: Vec3, direction: Vec3, center: Vec3, half_extents: Vec3) -> Option<f32> {
+pub(crate) fn ray_ellipsoid(
+    origin: Vec3,
+    direction: Vec3,
+    center: Vec3,
+    half_extents: Vec3,
+) -> Option<f32> {
     let o = (origin - center) / half_extents;
     let d = direction / half_extents;
     let a = d.dot(d);
@@ -262,8 +331,8 @@ mod tests {
 
     /// Un seul rocher de 1 m de rayon et 2 m de haut, posé au sol en (0, 0).
     fn single_rock() -> RockField {
-        RockField {
-            rocks: vec![Rock {
+        RockField::from_rocks(
+            vec![Rock {
                 id: RockId(0),
                 x: 0.0,
                 z: 0.0,
@@ -272,8 +341,8 @@ mod tests {
                 height: 2.0,
                 yaw: 0.0,
             }],
-            destroyed: BTreeSet::new(),
-        }
+            128,
+        )
     }
 
     #[test]
@@ -338,9 +407,9 @@ mod tests {
     #[test]
     fn destroyed_rocks_are_no_longer_obstacles() {
         let mut rocks = single_rock();
-        assert_eq!(rocks.obstacles().count(), 1);
+        assert_eq!(rocks.obstacles_near(0.0, 0.0, 5.0).count(), 1);
         rocks.destroy(RockId(0));
-        assert_eq!(rocks.obstacles().count(), 0);
+        assert_eq!(rocks.obstacles_near(0.0, 0.0, 5.0).count(), 0);
         assert_eq!(
             rocks.raycast(Vec3::new(-5.0, 1.0, 0.0), Vec3::X, 10.0),
             None

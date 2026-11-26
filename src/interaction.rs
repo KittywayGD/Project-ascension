@@ -1,17 +1,22 @@
-//! Interaction avec le monde : réticule et visée unique (terrain, rocher, bâtiment, convoyeur),
-//! plus la destruction des rochers (outil de test V0, hors mode construction).
+//! Interaction avec le monde : réticule et visée unique (terrain, rocher, plante, bâtiment,
+//! convoyeur), la récolte des plantes (biomasse) et la destruction des rochers, hors mode
+//! construction.
 
 use bevy::prelude::*;
 
 use crate::app::PlayState;
 use crate::building::{BuildMode, Buildings};
 use crate::game::{Screen, WorldSetup, reset};
-use crate::player::Player;
+use crate::inventory::ItemKind;
+use crate::player::{Player, PlayerInventory};
 use crate::simulation::Simulation;
 use crate::simulation::sim_world::BuildingId;
 use crate::world::deposits::DepositId;
 use crate::world::rocks::RockId;
-use crate::world::{Deposits, RockEntities, RockMaterials, Rocks, Terrain};
+use crate::world::vegetation::PlantId;
+use crate::world::{
+    Deposits, PlantEntities, PlantMaterials, Plants, RockEntities, RockMaterials, Rocks, Terrain,
+};
 
 /// Portée de la visée, en mètres.
 pub const REACH_M: f32 = 12.0;
@@ -23,6 +28,11 @@ pub enum Aim {
     Nothing,
     Rock {
         id: RockId,
+        distance: f32,
+    },
+    /// Arbre ou buisson, à récolter.
+    Plant {
+        id: PlantId,
         distance: f32,
     },
     Building {
@@ -54,6 +64,13 @@ impl Aim {
         }
     }
 
+    pub fn plant(self) -> Option<PlantId> {
+        match self {
+            Aim::Plant { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
     pub fn building(self) -> Option<BuildingId> {
         match self {
             Aim::Building { id, .. } => Some(id),
@@ -78,7 +95,13 @@ impl Plugin for InteractionPlugin {
             .add_systems(OnExit(Screen::InGame), reset::<Target>)
             .add_systems(
                 Update,
-                (update_target, highlight_rock, destroy_rock)
+                (
+                    update_target,
+                    highlight_rock,
+                    highlight_plant,
+                    destroy_rock,
+                    harvest_plant,
+                )
                     .chain()
                     .run_if(in_state(PlayState::Running)),
             );
@@ -106,6 +129,7 @@ pub fn update_target(
     camera: Single<&Transform, With<Player>>,
     terrain: Res<Terrain>,
     rocks: Res<Rocks>,
+    plants: Res<Plants>,
     deposits: Res<Deposits>,
     buildings: Res<Buildings>,
     sim: Res<Simulation>,
@@ -129,6 +153,10 @@ pub fn update_target(
     // Rochers et bâtiments ne gagnent que s'ils sont devant le terrain.
     if let Some((id, distance)) = rocks.0.raycast(origin, direction, nearest) {
         aim = Aim::Rock { id, distance };
+        nearest = distance;
+    }
+    if let Some((id, distance)) = plants.0.raycast(origin, direction, nearest) {
+        aim = Aim::Plant { id, distance };
         nearest = distance;
     }
     if let Some((id, distance)) = buildings.0.raycast(origin, direction, nearest) {
@@ -160,6 +188,8 @@ pub fn update_target(
 fn highlight_rock(
     target: Res<Target>,
     mut previous: Local<Option<RockId>>,
+    terrain: Res<Terrain>,
+    rocks: Res<Rocks>,
     entities: Res<RockEntities>,
     materials: Res<RockMaterials>,
     mut rock_materials: Query<&mut MeshMaterial3d<StandardMaterial>>,
@@ -177,8 +207,10 @@ fn highlight_rock(
             material.0 = handle.clone();
         }
     };
-    if let Some(old) = *previous {
-        set(old, &materials.normal);
+    if let Some(old) = *previous
+        && let Some(rock) = rocks.0.get(old)
+    {
+        set(old, materials.normal(&terrain.0, rock));
     }
     if let Some(new) = current {
         set(new, &materials.highlighted);
@@ -211,6 +243,80 @@ fn destroy_rock(
             "Rocher #{} détruit ({} restants)",
             id.0,
             rocks.0.live_count()
+        );
+    }
+}
+
+/// Surligne la plante visée ; remet l'ancienne à son feuillage normal.
+fn highlight_plant(
+    target: Res<Target>,
+    mut previous: Local<Option<PlantId>>,
+    plants: Res<Plants>,
+    entities: Res<PlantEntities>,
+    materials: Res<PlantMaterials>,
+    mut crowns: Query<&mut MeshMaterial3d<StandardMaterial>>,
+) {
+    let current = target.0.plant();
+    if current == *previous {
+        return;
+    }
+    let mut set = |id: PlantId, handle: &Handle<StandardMaterial>| {
+        if let Some(mut material) = entities
+            .0
+            .get(&id)
+            .and_then(|e| crowns.get_mut(e.crown).ok())
+        {
+            material.0 = handle.clone();
+        }
+    };
+    if let Some(old) = *previous
+        && let Some(plant) = plants.0.get(old)
+    {
+        set(old, materials.leaves(plant));
+    }
+    if let Some(new) = current {
+        set(new, &materials.highlighted);
+    }
+    *previous = current;
+}
+
+/// Clic gauche sur une plante : elle disparaît et sa biomasse va dans l'inventaire.
+/// Refusé si l'inventaire ne peut pas tout prendre (rien ne se perd).
+fn harvest_plant(
+    mouse: Res<ButtonInput<MouseButton>>,
+    build: Res<BuildMode>,
+    mut commands: Commands,
+    mut target: ResMut<Target>,
+    mut plants: ResMut<Plants>,
+    mut entities: ResMut<PlantEntities>,
+    mut inventory: ResMut<PlayerInventory>,
+) {
+    if build.active || !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Some(id) = target.0.plant() else {
+        return;
+    };
+    let Some(plant) = plants.0.get(id) else {
+        return;
+    };
+    let (name, biomass) = (plant.species.name(), plant.species.biomass());
+    if inventory.0.space_for(ItemKind::Biomass) < biomass {
+        info!("Inventaire plein : impossible de récolter");
+        return;
+    }
+    if plants.0.harvest(id).is_some() {
+        let added = inventory.0.add(ItemKind::Biomass, biomass);
+        debug_assert_eq!(added, biomass, "place vérifiée avant la récolte");
+        if let Some(entity) = entities.0.remove(&id) {
+            commands.entity(entity.root).despawn();
+        }
+        target.0 = Aim::Nothing;
+        info!(
+            "{} #{} récolté : +{biomass} biomasse ({} plantes restantes)",
+            name,
+            id.0,
+            plants.0.live_count()
         );
     }
 }

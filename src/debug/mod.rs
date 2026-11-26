@@ -1,6 +1,9 @@
-//! Overlay de debug (F3), outils de test (T, I, O) et captures (F12).
+//! Overlay de debug (F3), outils de test (G, I, O), console (T, builds debug) et
+//! captures (F12).
 
 pub mod capture;
+#[cfg(debug_assertions)]
+mod console;
 
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
@@ -18,7 +21,8 @@ use crate::simulation::production::{MachineState, extractor_rate_per_min};
 use crate::simulation::sim_world::{BuildingKind, Machine};
 use crate::world::deposits::ResourceKind;
 use crate::world::generation::WORLDGEN_VERSION;
-use crate::world::{Deposits, Rocks, Terrain};
+use crate::world::grass::GrassCells;
+use crate::world::{Deposits, Plants, Rocks, StreamedWorld, Terrain};
 
 /// Minerais de chaque type donnés par l'outil « G ».
 const GIVE_ITEMS: u32 = 50;
@@ -37,12 +41,23 @@ impl Plugin for DebugPlugin {
             FrameTimeDiagnosticsPlugin::default(),
             capture::CapturePlugin,
         ))
+        .add_plugins(DevConsole)
         .add_systems(OnEnter(Screen::InGame), spawn_ui.in_set(WorldSetup::Spawn))
         .add_systems(
             Update,
             (toggle_overlay, update_overlay).run_if(in_state(Screen::InGame)),
         )
         .add_systems(Update, test_tools.run_if(in_state(PlayState::Running)));
+    }
+}
+
+/// Console de commandes, réservée aux builds debug (`cargo dev`).
+struct DevConsole;
+
+impl Plugin for DevConsole {
+    fn build(&self, _app: &mut App) {
+        #[cfg(debug_assertions)]
+        _app.add_plugins(console::ConsolePlugin);
     }
 }
 
@@ -72,22 +87,25 @@ fn toggle_overlay(
     }
 }
 
-/// Outils de test : T change la vitesse du temps ; G donne des minerais ; I remplit la
-/// machine visée (sortie de l'extracteur, entrée du four) et O vide sa sortie.
+/// Outils de test : G donne des minerais ; I remplit la machine visée (sortie de
+/// l'extracteur, entrée du four) et O vide sa sortie. La vitesse du temps se règle avec
+/// `/speed` dans la console (T).
 fn test_tools(
     keys: Res<ButtonInput<KeyCode>>,
     target: Res<Target>,
     mut sim: ResMut<Simulation>,
     mut inventory: ResMut<PlayerInventory>,
 ) {
-    if keys.just_pressed(KeyCode::KeyT) {
-        sim.cycle_speed();
-        info!("Vitesse de simulation ×{}", sim.speed);
-    }
     if keys.just_pressed(KeyCode::KeyG) {
-        let iron = inventory.0.add(ItemKind::IronOre, GIVE_ITEMS);
-        let copper = inventory.0.add(ItemKind::CopperOre, GIVE_ITEMS);
-        info!("Outil de test : +{iron} minerais de fer, +{copper} de cuivre dans l'inventaire");
+        let added = ResourceKind::ALL
+            .into_iter()
+            .map(|resource| {
+                let kind = ItemKind::ore_of(resource);
+                format!("+{} {}", inventory.0.add(kind, GIVE_ITEMS), kind.name())
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        info!("Outil de test : {added} dans l'inventaire");
     }
     let Some(id) = target.0.building() else {
         return;
@@ -100,6 +118,15 @@ fn test_tools(
         let added = match &mut building.machine {
             Machine::Extractor(e) => e.output_mut().add(TEST_ITEMS),
             Machine::Furnace(f) => f.insert(ItemKind::IronOre, TEST_ITEMS),
+            Machine::FuelGenerator(g) => g.insert(g.kind().fuel(), TEST_ITEMS),
+            // Machine à recettes : de quoi remplir chaque entrée de la recette choisie.
+            Machine::Crafter(a) => a.recipe().map_or(0, |recipe| {
+                recipe
+                    .inputs()
+                    .iter()
+                    .map(|&(kind, _)| a.insert(kind, TEST_ITEMS))
+                    .sum()
+            }),
             _ => 0,
         };
         info!("Outil de test : +{added} dans {name} #{}", id.0);
@@ -108,6 +135,7 @@ fn test_tools(
         let removed = match &mut building.machine {
             Machine::Extractor(e) => e.output_mut().take_all(),
             Machine::Furnace(f) => f.output_mut().take(u32::MAX),
+            Machine::Crafter(a) => a.output_mut().take(u32::MAX),
             _ => 0,
         };
         info!(
@@ -123,6 +151,9 @@ fn update_overlay(
     state: Res<State<PlayState>>,
     terrain: Res<Terrain>,
     rocks: Res<Rocks>,
+    plants: Res<Plants>,
+    streamed: Res<StreamedWorld>,
+    grass: Res<GrassCells>,
     deposits: Res<Deposits>,
     target: Res<Target>,
     build: Res<BuildMode>,
@@ -159,9 +190,12 @@ fn update_overlay(
         ),
         format!("Position : x {:.1} · y {:.1} · z {:.1} m", p.x, p.y, p.z),
         format!(
-            "Sol : {ground:.1} m (pieds à {:.1} m) · {}",
+            "Sol : {ground:.1} m (pieds à {:.1} m) · {}{}",
             p.y - EYE_HEIGHT,
-            if ground < 0.0 { "sous la mer" } else { "terre" }
+            if ground < 0.0 { "sous la mer" } else { "terre" },
+            field
+                .biome_at(p.x, p.z)
+                .map_or(String::new(), |b| format!(" · biome : {}", b.name()))
         ),
         format!(
             "Vitesse : {:.1} m/s ({:.0} km/h) · horizontale {:.1} · verticale {:+.1}",
@@ -194,11 +228,12 @@ fn update_overlay(
                 )
             },
         );
-    lines.push(format!(
-        "Gisements : {} fer, {} cuivre · départ : {starter}",
-        count(ResourceKind::Iron),
-        count(ResourceKind::Copper)
-    ));
+    let deposits = ResourceKind::ALL
+        .into_iter()
+        .map(|kind| format!("{} {}", count(kind), kind.name()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    lines.push(format!("Gisements : {deposits} · départ : {starter}"));
 
     let mut counts = [0usize; BuildingKind::ALL.len()];
     let (mut active, mut stopped) = (0, 0);
@@ -208,12 +243,7 @@ fn update_overlay(
             .iter()
             .position(|k| *k == kind)
             .unwrap_or(0)] += 1;
-        let state = match &b.machine {
-            Machine::Extractor(e) => Some(e.state()),
-            Machine::Furnace(f) => Some(f.state()),
-            _ => None,
-        };
-        match state {
+        match b.machine.state() {
             Some(MachineState::Active) => active += 1,
             Some(_) => stopped += 1,
             None => {}
@@ -269,17 +299,24 @@ fn update_overlay(
         world.buildings().count()
     ));
     lines.push(format!(
-        "Rochers : {} / {} ({} détruits)",
+        "Rochers : {} / {} ({} détruits) · plantes : {} / {} · terrain : {} tuiles · décor : {} cases de {} m · herbe : {} cases",
         rocks.0.live_count(),
         rocks.0.all().len(),
-        rocks.0.destroyed().len()
+        rocks.0.destroyed().len(),
+        plants.0.live_count(),
+        plants.0.all().len(),
+        streamed.tile_count(),
+        streamed.cell_count(),
+        crate::world::spatial::BUCKET_M,
+        grass.len()
     ));
     lines.push(format!(
-        "État : {} · Temps simulé : {} (tick {now} @ {TICK_RATE_HZ} Hz) · ×{} — T pour changer",
+        "État : {} · Temps simulé : {} (tick {now} @ {TICK_RATE_HZ} Hz) · ×{} — /speed pour changer",
         match state.get() {
             PlayState::Running => "en jeu",
             PlayState::Paused => "pause",
             PlayState::Menu => "menu ouvert",
+            PlayState::Console => "console",
         },
         world.clock().format_elapsed(),
         sim.speed
@@ -305,6 +342,12 @@ fn describe_aim(aim: Aim, sim: &Simulation, deposits: &Deposits, now: u64) -> St
                 id.0
             )
         }
+        Aim::Plant { id, distance } => {
+            format!(
+                "plante #{} à {distance:.1} m — clic gauche pour récolter",
+                id.0
+            )
+        }
         Aim::Building { id, distance } => {
             let world = &sim.world;
             let power = world.network_stats(id).map_or(0, |n| n.satisfaction / 10);
@@ -324,6 +367,20 @@ fn describe_aim(aim: Aim, sim: &Simulation, deposits: &Deposits, now: u64) -> St
                     f.state().name(),
                     f.input().count(),
                     f.output().count(),
+                ),
+                Some(Machine::Crafter(a)) => format!(
+                    "{} #{} à {distance:.1} m · {} · {} · alim. {power} % · entrées {} · sortie {} — I : +{TEST_ITEMS} ingrédients · O : vider · E : ouvrir",
+                    a.kind().name(),
+                    id.0,
+                    a.recipe().map_or("sans recette", |r| r.name()),
+                    a.state().name(),
+                    (0..)
+                        .map_while(|i| a.input(i))
+                        .take(a.kind().inputs())
+                        .map(|slot| slot.count().to_string())
+                        .collect::<Vec<_>>()
+                        .join("+"),
+                    a.output().count(),
                 ),
                 Some(m) => format!(
                     "{} #{} à {distance:.1} m · réseau {power} % — E : ouvrir",

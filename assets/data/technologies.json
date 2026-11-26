@@ -1,0 +1,1113 @@
+{
+  "schema_version": 1,
+  "name": "Progression technologique de l’île au Stargate",
+  "catalog": "recipes.json",
+  "rules": {
+    "research": "Une technologie se valide dans un chapitre ouvert lorsque toutes ses recherches parentes, ses livraisons cumulées au hub et ses premiers retours à quai sont acquis. Les acquis et livraisons des chapitres précédents sont conservés.",
+    "chapter_entry": "Le déblocage d’une route rend son chapitre visible immédiatement. Le premier retour à quai donne accès à la recherche de traitement du minerai. Les fabrications et le chantier restent sur l’île.",
+    "unlocks": "Chaque plan a une seule technologie d’attribution dans cet arbre. Les listes unlocks sont la seule source des déblocages. Le catalogue recipes.json fournit les ingrédients, les coûts et les équipements de vol, sans attribution.",
+    "routes": "Une route connue peut être exploitée lorsque la plateforme atteint le niveau requis et que la fusée dispose des équipements et du plein prévus dans recipes.json.",
+    "platform_tiers": "Un niveau de plateforme débloqué autorise son amélioration à quai au coût du catalogue. Les trois niveaux de la plateforme sont distincts des cinq chapitres de recherche.",
+    "stargate": "Le déblocage d’une étape autorise les travaux. Les pièces sont livrées au chantier, séparément du hub. Après l’installation électrique, le réseau charge la porte et le joueur déclenche l’ouverture."
+  },
+  "chapters": [
+    {
+      "tier": 1,
+      "world": "Island",
+      "name": "Île",
+      "opens_when": {"event": "new_game"},
+      "objective": "Cartographier l’île, industrialiser le calcul quantique et construire la plateforme pour envoyer la première fusée sur Aster.",
+      "technologies": [
+        {
+          "id": "Foundation",
+          "name": "Fondations industrielles",
+          "granted_at_start": true,
+          "requires": {
+            "technologies": [],
+            "hub_deliveries": {}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Extractor", "name": "Extracteur"},
+              {"id": "BiomassBurner", "name": "Brûleur à biomasse"},
+              {"id": "Hub", "name": "Hub de livraison"},
+              {"id": "Pole", "name": "Poteau électrique"},
+              {"id": "Furnace", "name": "Four"},
+              {"id": "Storage", "name": "Coffre"}
+            ],
+            "recipes": [
+              {"id": "SmeltIronOre", "name": "Fonte du minerai de fer"},
+              {"id": "SmeltCopperOre", "name": "Fonte du minerai de cuivre"},
+              {"id": "SmeltGoldOre", "name": "Fonte du minerai d'or"},
+              {"id": "SmeltUraniumOre", "name": "Fonte du minerai d'uranium"}
+            ]
+          }
+        },
+        {
+          "id": "Cartography",
+          "name": "Cartographie et prospection",
+          "requires": {
+            "technologies": ["Foundation"],
+            "hub_deliveries": {"IronOre": 5}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "SurveyStation", "name": "Station de prospection"}
+            ],
+            "features": [
+              {"id": "island_map", "name": "Carte de l’île"}
+            ]
+          }
+        },
+        {
+          "id": "Logistics",
+          "name": "Logistique mécanisée",
+          "requires": {
+            "technologies": ["Cartography"],
+            "hub_deliveries": {"IronPlate": 50}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Splitter", "name": "Répartiteur"},
+              {"id": "Merger", "name": "Fusionneur"}
+            ],
+            "construction_tools": [
+              {"id": "Conveyor", "name": "Convoyeur"}
+            ]
+          }
+        },
+        {
+          "id": "CopperWorks",
+          "name": "Laminage et tréfilage",
+          "requires": {
+            "technologies": ["Cartography"],
+            "hub_deliveries": {"CopperPlate": 40}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Mill", "name": "Laminoir"}
+            ],
+            "recipes": [
+              {"id": "Wire", "name": "Fil de cuivre"},
+              {"id": "IronRod", "name": "Tige de fer"},
+              {"id": "MakeCopperStrip", "name": "Feuillard de cuivre"},
+              {"id": "MakeIronStrip", "name": "Feuillard de fer"}
+            ]
+          }
+        },
+        {
+          "id": "Stoneworks",
+          "name": "Taille de la pierre",
+          "requires": {
+            "technologies": ["Assembly"],
+            "hub_deliveries": {"Stone": 100, "IronPlate": 80}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Foundation", "name": "Fondation"}
+            ],
+            "recipes": [
+              {"id": "StoneBrick", "name": "Brique de pierre"}
+            ]
+          }
+        },
+        {
+          "id": "Assembly",
+          "name": "Assemblage industriel",
+          "requires": {
+            "technologies": ["Logistics", "CopperWorks"],
+            "hub_deliveries": {"IronPlate": 100, "IronRod": 50, "CopperWire": 100}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Assembler", "name": "Assembleur"}
+            ],
+            "recipes": [
+              {"id": "Gear", "name": "Engrenage"},
+              {"id": "MakeRivet", "name": "Rivet à tête ronde"},
+              {"id": "MakeWoundCoil", "name": "Bobine de cuivre"},
+              {"id": "MakeEarthingBar", "name": "Barrette de terre"}
+            ]
+          }
+        },
+        {
+          "id": "Mechanical",
+          "name": "Composants mécaniques",
+          "requires": {
+            "technologies": ["Assembly"],
+            "hub_deliveries": {"IronGear": 40, "IronRod": 40}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "Motor", "name": "Moteur électrique"},
+              {"id": "MakeShaftCoupling", "name": "Manchon d’accouplement"},
+              {"id": "MakeLiftingDrum", "name": "Tambour de treuil"}
+            ],
+            "modules": [
+              {"id": "Speed", "name": "Module de vitesse"}
+            ]
+          }
+        },
+        {
+          "id": "CoalPower",
+          "name": "Centrale à charbon",
+          "requires": {
+            "technologies": ["Logistics", "CopperWorks"],
+            "hub_deliveries": {"Coal": 50, "CopperWire": 50}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "CoalGenerator", "name": "Centrale à charbon"}
+            ]
+          }
+        },
+        {
+          "id": "Crushing",
+          "name": "Broyage du minerai",
+          "requires": {
+            "technologies": ["Mechanical"],
+            "hub_deliveries": {"ElectricMotor": 10, "IronGear": 40}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Crusher", "name": "Broyeur"}
+            ],
+            "recipes": [
+              {"id": "CrushIron", "name": "Minerai de fer broyé"},
+              {"id": "CrushCopper", "name": "Minerai de cuivre broyé"},
+              {"id": "SmeltCrushedIronOre", "name": "Fonte du minerai de fer broyé"},
+              {"id": "SmeltCrushedCopperOre", "name": "Fonte du minerai de cuivre broyé"}
+            ]
+          }
+        },
+        {
+          "id": "Electronics",
+          "name": "Électronique de base",
+          "requires": {
+            "technologies": ["Assembly"],
+            "hub_deliveries": {"CopperWire": 50, "IronPlate": 100}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "Circuit", "name": "Circuit"}
+            ]
+          }
+        },
+        {
+          "id": "SmartSorting",
+          "name": "Tri automatisé",
+          "optional": true,
+          "requires": {
+            "technologies": ["Electronics"],
+            "hub_deliveries": {"Circuit": 20}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "SmartSplitter", "name": "Répartiteur intelligent"}
+            ]
+          }
+        },
+        {
+          "id": "CarbonChemistry",
+          "name": "Chimie du carbone",
+          "requires": {
+            "technologies": ["Assembly", "Stoneworks"],
+            "hub_deliveries": {"Coal": 60, "StoneBrick": 30}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "Carbon", "name": "Carbone"}
+            ]
+          }
+        },
+        {
+          "id": "Steelworks",
+          "name": "Sidérurgie",
+          "requires": {
+            "technologies": ["Mechanical", "CarbonChemistry"],
+            "hub_deliveries": {"Carbon": 80, "IronPlate": 300}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "SteelPlate", "name": "Plaque d'acier"}
+            ]
+          }
+        },
+        {
+          "id": "GoldMetallurgy",
+          "name": "Métallurgie de l'or",
+          "requires": {
+            "technologies": ["Electronics"],
+            "hub_deliveries": {"GoldPlate": 50, "CopperPlate": 100}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "AdvancedCircuit", "name": "Circuit avancé"}
+            ]
+          }
+        },
+        {
+          "id": "AdvancedElectronics",
+          "name": "Électronique avancée",
+          "requires": {
+            "technologies": ["GoldMetallurgy", "Electronics"],
+            "hub_deliveries": {"AdvancedCircuit": 50, "Circuit": 100}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeControlRelay", "name": "Relais de commande"}
+            ],
+            "modules": [
+              {"id": "Efficiency", "name": "Module d’efficacité"}
+            ]
+          }
+        },
+        {
+          "id": "Toolmaking",
+          "name": "Machines-outils",
+          "requires": {
+            "technologies": ["Steelworks", "Crushing"],
+            "hub_deliveries": {"SteelPlate": 40, "IronGear": 30}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Press", "name": "Presse d’emboutissage"},
+              {"id": "Lathe", "name": "Tour et fraiseuse"},
+              {"id": "Foundry", "name": "Fonderie à induction"},
+              {"id": "Winder", "name": "Bobineuse et métier à tisser"}
+            ],
+            "recipes": [
+              {"id": "MakeTerminalBlock", "name": "Bornier de raccordement"},
+              {"id": "MakeHeatingCoil", "name": "Résistance chauffante"},
+              {"id": "MakeSteelBar", "name": "Barreau d’acier"},
+              {"id": "MakeSteelFoil", "name": "Feuillard d’acier"},
+              {"id": "MakeCopperFoil", "name": "Feuille de cuivre"},
+              {"id": "MakePipeSection", "name": "Tronçon de tube"},
+              {"id": "MakeFlange", "name": "Bride de tuyauterie"},
+              {"id": "MakeDishedHead", "name": "Fond bombé de cuve"},
+              {"id": "MakeSteelChannel", "name": "Profilé en U"},
+              {"id": "MakeBearingBlank", "name": "Ébauche de bague"},
+              {"id": "MakeBallBlank", "name": "Ébauche de bille"},
+              {"id": "MakeShimPack", "name": "Jeu de cales"},
+              {"id": "MakeLeafSpring", "name": "Lame de ressort"},
+              {"id": "MakeFanBlade", "name": "Aube de ventilation"},
+              {"id": "MakeMainShaft", "name": "Arbre de transmission"},
+              {"id": "MakeBearingRace", "name": "Chemin de roulement"},
+              {"id": "MakeBearingBall", "name": "Bille rectifiée"},
+              {"id": "MakeThreadedStud", "name": "Goujon fileté"},
+              {"id": "MakeLeadScrew", "name": "Vis de translation"},
+              {"id": "MakeImpeller", "name": "Roue de pompe"},
+              {"id": "MakeValveBody", "name": "Corps de vanne"},
+              {"id": "MakeBallBearing", "name": "Roulement à billes"},
+              {"id": "MakeSteelVessel", "name": "Cuve soudée"},
+              {"id": "MakeGantryFrame", "name": "Portique mécanosoudé"},
+              {"id": "MakeServiceHoist", "name": "Treuil de manutention"},
+              {"id": "MakePumpHead", "name": "Tête de pompe"},
+              {"id": "MakeVentilationFan", "name": "Ventilateur industriel"},
+              {"id": "MakeGroundQuartz", "name": "Quartz moulu"},
+              {"id": "MakeLimestoneFlour", "name": "Farine calcaire"},
+              {"id": "MakeTinConcentrate", "name": "Concentré d’étain"},
+              {"id": "MakeBauxiteMeal", "name": "Bauxite calibrée"},
+              {"id": "MakeGraphitePowder", "name": "Poudre de graphite"},
+              {"id": "MakeTinIngot", "name": "Lingot d’étain"},
+              {"id": "MakeBearingBronze", "name": "Bronze de palier"},
+              {"id": "MakeBronzeBushing", "name": "Coussinet en bronze"},
+              {"id": "MakeSolderWire", "name": "Fil de brasure sans plomb"},
+              {"id": "StampGears", "name": "Train d’engrenages découpé à la presse"},
+              {"id": "DrawBundledWire", "name": "Tréfilage du feuillard en continu"}
+            ]
+          }
+        },
+        {
+          "id": "FluidEngineering",
+          "name": "Circuits de fluides",
+          "requires": {
+            "technologies": ["Toolmaking", "Electronics"],
+            "hub_deliveries": {"SteelPlate": 30, "ElectricMotor": 6}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "WaterIntake", "name": "Pompe de captage"},
+              {"id": "AirIntake", "name": "Compresseur d’admission"},
+              {"id": "FluidPipe", "name": "Conduite de procédé"},
+              {"id": "FluidReservoir", "name": "Réservoir tampon"}
+            ],
+            "recipes": [
+              {"id": "MakeHeatExchanger", "name": "Échangeur tubulaire"},
+              {"id": "MakeShutoffValve", "name": "Vanne d’isolement"},
+              {"id": "MakePressureGauge", "name": "Manomètre à tube"},
+              {"id": "MakeHeaterJacket", "name": "Chemise chauffante"},
+              {"id": "MakeGasketBlank", "name": "Ébauche de joint plat"},
+              {"id": "MakeBellows", "name": "Soufflet métallique"}
+            ]
+          }
+        },
+        {
+          "id": "Glassworks",
+          "name": "Verre technique et céramique",
+          "requires": {
+            "technologies": ["Toolmaking", "FluidEngineering"],
+            "hub_deliveries": {"StoneBrick": 50, "SteelPlate": 30}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Kiln", "name": "Four de verrerie et de céramique"}
+            ],
+            "recipes": [
+              {"id": "MakeQuicklime", "name": "Chaux vive"},
+              {"id": "MakeFirebrick", "name": "Brique réfractaire"},
+              {"id": "MakeStonewareRing", "name": "Bague en grès"},
+              {"id": "MakeGlassFrit", "name": "Fritte de verre"},
+              {"id": "MakeClearGlass", "name": "Verre clair recuit"},
+              {"id": "MakeTechnicalGlassBlank", "name": "Ébauche de verre technique"},
+              {"id": "MakeGlassFilament", "name": "Filament de verre"},
+              {"id": "MakeCeramicCrucible", "name": "Creuset réfractaire"},
+              {"id": "MakeCeramicInsulator", "name": "Isolateur en céramique"},
+              {"id": "MakeGlassCloth", "name": "Toile de verre"},
+              {"id": "MakeFilterCloth", "name": "Toile filtrante"},
+              {"id": "MakeOpticalFlat", "name": "Plan de référence optique"},
+              {"id": "MakeSightGlass", "name": "Hublot de contrôle"},
+              {"id": "MouldBushings", "name": "Coussinets moulés en série"}
+            ]
+          }
+        },
+        {
+          "id": "OilProspecting",
+          "name": "Prospection pétrolière",
+          "requires": {
+            "technologies": ["Steelworks", "AdvancedElectronics"],
+            "hub_deliveries": {"CrudeOil": 80, "SteelPlate": 50}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "Plastic", "name": "Plastique"}
+            ]
+          }
+        },
+        {
+          "id": "ProcessChemistry",
+          "name": "Chimie de procédé",
+          "requires": {
+            "technologies": ["FluidEngineering", "OilProspecting", "Glassworks"],
+            "hub_deliveries": {"ClearGlass": 24, "PipeSection": 24}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "ProcessPlant", "name": "Réacteur de procédé"},
+              {"id": "Refinery", "name": "Colonne de fractionnement"},
+              {"id": "ElectrolysisCell", "name": "Cuve d’électrolyse"}
+            ],
+            "recipes": [
+              {"id": "MakeFilteredWater", "name": "Eau filtrée"},
+              {"id": "MakePureWater", "name": "Eau déminéralisée"},
+              {"id": "MakeBrine", "name": "Saumure"},
+              {"id": "MakeWashingSoda", "name": "Carbonate de sodium"},
+              {"id": "MakeAlumina", "name": "Alumine"},
+              {"id": "MakeSaltBath", "name": "Bain salin de traitement"},
+              {"id": "MakeCeramicSlip", "name": "Barbotine céramique"},
+              {"id": "MakeGraphiteDispersion", "name": "Dispersion de graphite"},
+              {"id": "MakeCoolant", "name": "Fluide caloporteur"},
+              {"id": "MakeEmulsion", "name": "Émulsion d’usinage"},
+              {"id": "MakeLappingSlurry", "name": "Suspension de polissage"},
+              {"id": "MakeImpregnationVarnish", "name": "Vernis d’imprégnation"},
+              {"id": "MakePolymerResin", "name": "Résine de stratification"},
+              {"id": "MakeElastomer", "name": "Élastomère technique"},
+              {"id": "MakeProcessGlycol", "name": "Glycol de procédé"},
+              {"id": "MakePetroFeed", "name": "Charge pétrolière liquide"},
+              {"id": "MakeBaseOil", "name": "Huile de base"},
+              {"id": "MakeLightFraction", "name": "Coupe pétrolière légère"},
+              {"id": "MakeDryNitrogen", "name": "Azote sec"},
+              {"id": "MakeAluminumIngot", "name": "Lingot d’aluminium"},
+              {"id": "MakeAlSilBillet", "name": "Billette d’alliage aluminium-silicium"},
+              {"id": "MakeSiliconMetal", "name": "Silicium métallurgique"},
+              {"id": "MakeAluminumSheet", "name": "Tôle d’aluminium"},
+              {"id": "MakeSealRing", "name": "Joint torique"},
+              {"id": "MakeAluminumHoneycomb", "name": "Nid d’abeilles en aluminium"},
+              {"id": "MakeFinPack", "name": "Paquet d’ailettes"},
+              {"id": "MakeCuttingOilCartridge", "name": "Cartouche de lubrification"},
+              {"id": "MakeCeramicSubstrate", "name": "Substrat d’alumine"},
+              {"id": "MakeGreenSubstrate", "name": "Plaque crue d’alumine"},
+              {"id": "MakeMagnesia", "name": "Magnésie calcinée"},
+              {"id": "MakeMagnesiumMetal", "name": "Magnésium métal"},
+              {"id": "MakeMagnesiumSalt", "name": "Sel de magnésium déshydraté"}
+            ]
+          }
+        },
+        {
+          "id": "PolymerChemistry",
+          "name": "Polymères industriels",
+          "requires": {
+            "technologies": ["OilProspecting", "CarbonChemistry"],
+            "hub_deliveries": {"Plastic": 50, "Carbon": 100}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "Battery", "name": "Batterie"}
+            ]
+          }
+        },
+        {
+          "id": "PrecisionEngineering",
+          "name": "Mécanique de précision",
+          "requires": {
+            "technologies": ["Toolmaking", "ProcessChemistry"],
+            "hub_deliveries": {"BallBearing": 16, "CuttingOilCartridge": 8}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Bench", "name": "Banc d’alignement"}
+            ],
+            "recipes": [
+              {"id": "MakePumpSpindle", "name": "Arbre de pompe rectifié"},
+              {"id": "MakePrecisionScrew", "name": "Vis à billes"},
+              {"id": "MakeIndexTable", "name": "Plateau diviseur"},
+              {"id": "MakePistonPair", "name": "Paire de pistons rodés"},
+              {"id": "MakeDatumBlock", "name": "Cale étalon"},
+              {"id": "MakeVacuumPump", "name": "Pompe à vide"},
+              {"id": "MakeVacuumChamber", "name": "Enceinte à vide"},
+              {"id": "MakeDosingPump", "name": "Pompe doseuse"},
+              {"id": "MakeCleanHood", "name": "Hotte à flux filtré"},
+              {"id": "MakeControlCabinet", "name": "Armoire de commande"},
+              {"id": "MakeThermalProbe", "name": "Sonde de température"},
+              {"id": "MakeDifferentialGauge", "name": "Capteur différentiel"},
+              {"id": "MakeOpticalBench", "name": "Banc optique"},
+              {"id": "MakeTrimActuator", "name": "Actionneur de réglage fin"},
+              {"id": "MakeThermalController", "name": "Régulateur thermique"},
+              {"id": "MakeCooledSleeve", "name": "Manchon à circulation thermique"}
+            ]
+          }
+        },
+        {
+          "id": "CompositeEngineering",
+          "name": "Matériaux composites",
+          "requires": {
+            "technologies": ["ProcessChemistry", "PolymerChemistry"],
+            "hub_deliveries": {"GlassCloth": 12, "Plastic": 40}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Autoclave", "name": "Autoclave à composites"}
+            ],
+            "recipes": [
+              {"id": "MakePrepregGlass", "name": "Préimprégné de verre"},
+              {"id": "MakeGlassLaminate", "name": "Stratifié verre-résine"},
+              {"id": "MakeSandwichPanel", "name": "Panneau sandwich"},
+              {"id": "MakeInsulatingTube", "name": "Tube isolant bobiné"},
+              {"id": "MakeSealDiaphragm", "name": "Membrane renforcée"},
+              {"id": "MakeStrainStrap", "name": "Sangle composite"},
+              {"id": "MakeEnamelWire", "name": "Fil de cuivre émaillé"},
+              {"id": "MakeTransformerCoil", "name": "Bobinage de transformateur"},
+              {"id": "MakeBraidedCable", "name": "Tresse de puissance"},
+              {"id": "MakePowerTransformer", "name": "Transformateur de puissance"},
+              {"id": "MakeCableHarness", "name": "Faisceau électrique"}
+            ]
+          }
+        },
+        {
+          "id": "Microfabrication",
+          "name": "Microfabrication",
+          "requires": {
+            "technologies": ["PrecisionEngineering", "CompositeEngineering", "AdvancedElectronics"],
+            "hub_deliveries": {"OpticalFlat": 6, "ControlRelay": 16}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Cleanroom", "name": "Ligne de microfabrication"}
+            ],
+            "recipes": [
+              {"id": "MakeElectronicSilicon", "name": "Silicium de qualité électronique"},
+              {"id": "MakeSiliconBoule", "name": "Monocristal de silicium"},
+              {"id": "MakeWaferBlank", "name": "Tranche de silicium sciée"},
+              {"id": "MakePolishedWafer", "name": "Tranche de silicium polie"},
+              {"id": "MakeMaskBlank", "name": "Plaque de masque optique"},
+              {"id": "MakePhotoMask", "name": "Masque de photogravure"},
+              {"id": "MakePatternedWafer", "name": "Tranche à motifs gravés"},
+              {"id": "MakeLogicDie", "name": "Puce logique nue"},
+              {"id": "MakeSensorDie", "name": "Puce de mesure"},
+              {"id": "MakeChipCarrier", "name": "Support de puce"},
+              {"id": "MakeLogicPackage", "name": "Circuit logique encapsulé"},
+              {"id": "MakeGoldBondWire", "name": "Fil de connexion en or"},
+              {"id": "MakeSensorPackage", "name": "Capteur encapsulé"},
+              {"id": "MakeControlBoard", "name": "Carte de commande"},
+              {"id": "MakeGlassCircuitBoard", "name": "Circuit imprimé multicouche"},
+              {"id": "MakeFlightComputer", "name": "Calculateur de vol"},
+              {"id": "MakeInertialUnit", "name": "Centrale inertielle"},
+              {"id": "MakePowerConverter", "name": "Convertisseur de puissance"},
+              {"id": "LaminatedBoards", "name": "Pressage multicouche en autoclave"}
+            ]
+          }
+        },
+        {
+          "id": "EnergyStorage",
+          "name": "Stockage électrochimique",
+          "requires": {
+            "technologies": ["PolymerChemistry", "AdvancedElectronics"],
+            "hub_deliveries": {"Battery": 40, "AdvancedCircuit": 30}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "PowerCell", "name": "Cellule énergétique"}
+            ]
+          }
+        },
+        {
+          "id": "GridRegulation",
+          "name": "Régulation du réseau",
+          "requires": {
+            "technologies": ["EnergyStorage"],
+            "hub_deliveries": {"Battery": 20, "Circuit": 30}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "AccumulatorBank", "name": "Banc d’accumulateurs"}
+            ]
+          }
+        },
+        {
+          "id": "UraniumEnrichment",
+          "name": "Enrichissement de l'uranium",
+          "requires": {
+            "technologies": ["Steelworks", "AdvancedElectronics"],
+            "hub_deliveries": {"UraniumPlate": 80, "AdvancedCircuit": 50}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "UraniumFuelRod", "name": "Barre de combustible à l'uranium"}
+            ]
+          }
+        },
+        {
+          "id": "NuclearEngineering",
+          "name": "Ingénierie nucléaire",
+          "requires": {
+            "technologies": ["UraniumEnrichment"],
+            "hub_deliveries": {"UraniumFuelRod": 25, "SteelPlate": 200}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "NuclearCore", "name": "Cœur nucléaire"}
+            ]
+          }
+        },
+        {
+          "id": "FusionEngineering",
+          "name": "Ingénierie de fusion",
+          "requires": {
+            "technologies": ["NuclearEngineering", "EnergyStorage"],
+            "hub_deliveries": {"NuclearCore": 10, "PowerCell": 30}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "FusionCore", "name": "Cœur de fusion"}
+            ]
+          }
+        },
+        {
+          "id": "QuantumComputing",
+          "name": "Calcul quantique",
+          "requires": {
+            "technologies": ["FusionEngineering", "AdvancedElectronics"],
+            "hub_deliveries": {"FusionCore": 10, "AdvancedCircuit": 100}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "QuantumProcessor", "name": "Processeur quantique"}
+            ]
+          }
+        },
+        {
+          "id": "LaunchEngineering",
+          "name": "Construction aérospatiale",
+          "requires": {
+            "technologies": ["QuantumComputing", "Microfabrication", "CompositeEngineering"],
+            "hub_deliveries": {"QuantumProcessor": 2, "FlightComputer": 2}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Hangar", "name": "Hall d’intégration spatiale"}
+            ],
+            "recipes": [
+              {"id": "MakeThermalBlanket", "name": "Couverture thermique multicouche"},
+              {"id": "MakeServiceManifold", "name": "Collecteur de servitude"},
+              {"id": "MakeLandingStrut", "name": "Jambe d’atterrissage"},
+              {"id": "MakeCargoLatch", "name": "Verrou de soute"},
+              {"id": "MakeAvionicsRack", "name": "Baie avionique"},
+              {"id": "MakeRocketBus", "name": "Châssis de fusée minière"},
+              {"id": "MakeDrivePod", "name": "Groupe de propulsion électrique"},
+              {"id": "MakeReusableRocket", "name": "Fusée minière réutilisable"},
+              {"id": "MakeShortHold", "name": "Soute de proximité"},
+              {"id": "MakeShortTank", "name": "Réservoir de proximité"},
+              {"id": "MakeSurfaceDrill", "name": "Foreuse de surface"},
+              {"id": "MakeLaunchTable", "name": "Table de lancement"},
+              {"id": "MakeGatePlinth", "name": "Socle du Stargate"},
+              {"id": "MakeDriveFluid", "name": "Fluide de propulsion ionique"}
+            ]
+          }
+        },
+        {
+          "id": "OrbitalExtraction",
+          "name": "Extraction orbitale",
+          "requires": {
+            "technologies": ["LaunchEngineering"],
+            "hub_deliveries": {"QuantumProcessor": 6, "AvionicsRack": 2}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "LaunchPad", "name": "Plateforme de fusées minières"},
+              {"id": "GateSite", "name": "Chantier du Stargate"},
+              {"id": "RocketServicePipe", "name": "Bras de ravitaillement orbital"}
+            ],
+            "routes": [
+              {"id": "Aster", "name": "Aster"}
+            ],
+            "platform_tiers": [1],
+            "stargate_stages": ["plinth"]
+          }
+        }
+      ]
+    },
+    {
+      "tier": 2,
+      "world": "Aster",
+      "name": "Aster",
+      "opens_when": {"event": "route_unlocked", "route": "Aster"},
+      "objective": "Raffiner le rutile en titane sur l’île, automatiser les rotations et équiper la fusée pour atteindre Nivéa.",
+      "technologies": [
+        {
+          "id": "OrbitalRefining",
+          "name": "Raffinage extraplanétaire",
+          "requires": {
+            "technologies": ["OrbitalExtraction"],
+            "hub_deliveries": {},
+            "first_returns": ["Aster"]
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "VacuumFurnace", "name": "Four sous vide"}
+            ],
+            "recipes": [
+              {"id": "MakeRutileSand", "name": "Sable de rutile calibré"},
+              {"id": "MakeTitaniumOxide", "name": "Oxyde de titane purifié"},
+              {"id": "MakeTitaniumSponge", "name": "Éponge de titane"},
+              {"id": "MakeOrbitalTitanium", "name": "Alliage de titane orbital"},
+              {"id": "MakeChlorideFeed", "name": "Réactif chloruré de procédé"},
+              {"id": "MakeTitaniumFeed", "name": "Charge chlorurée de titane"}
+            ]
+          }
+        },
+        {
+          "id": "MiningRotations",
+          "name": "Rotations minières",
+          "requires": {
+            "technologies": ["OrbitalRefining"],
+            "hub_deliveries": {"OrbitalTitanium": 16}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "TurbineHall", "name": "Centrale à cœur de fusion"}
+            ],
+            "recipes": [
+              {"id": "MakeTitaniumSheet", "name": "Tôle de titane"},
+              {"id": "MakeTitaniumRod", "name": "Barre de titane"},
+              {"id": "MakeTitaniumBeam", "name": "Longeron en titane"},
+              {"id": "MakeSpringDisc", "name": "Rondelle ressort"},
+              {"id": "MakeLinerPlate", "name": "Plaque d’usure"},
+              {"id": "MakeTitaniumSpindle", "name": "Broche en titane"},
+              {"id": "MakeQuickCoupler", "name": "Raccord de ravitaillement rapide"},
+              {"id": "MakeDockPin", "name": "Pion de centrage de quai"},
+              {"id": "MakeShockMount", "name": "Support antivibratoire"},
+              {"id": "MakeDockingCollar", "name": "Collier d’amarrage"},
+              {"id": "MakeTurnaroundPump", "name": "Pompe de ravitaillement"},
+              {"id": "MakeCargoRoller", "name": "Rouleau de déchargement"},
+              {"id": "MakeLoadCell", "name": "Cellule de pesée"},
+              {"id": "MakeReturnCradle", "name": "Berceau de réception"},
+              {"id": "MakeDockController", "name": "Automate de quai"},
+              {"id": "MakeRotationKit", "name": "Automate et servitudes de rotation"}
+            ],
+            "platform_tiers": [2]
+          }
+        },
+        {
+          "id": "SpaceTransport",
+          "name": "Transport spatial",
+          "requires": {
+            "technologies": ["MiningRotations"],
+            "hub_deliveries": {"TitaniumBeam": 6, "DockingCollar": 2}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakePressureShell", "name": "Demi-coque de réservoir"},
+              {"id": "MakeRadiatorLeaf", "name": "Panneau radiateur"},
+              {"id": "MakeCargoRib", "name": "Nervure de soute"},
+              {"id": "MakeInsulationPanel", "name": "Panneau isolant sous vide"},
+              {"id": "MakeFlexHose", "name": "Flexible de transfert"},
+              {"id": "MakeAluminumFoil", "name": "Feuille mince d’aluminium"},
+              {"id": "MakeVacuumJacket", "name": "Double paroi sous vide"},
+              {"id": "MakeFeedCoupling", "name": "Coupleur d’alimentation"},
+              {"id": "MakeThermalLoop", "name": "Boucle thermique"},
+              {"id": "MakeHatchDrive", "name": "Motorisation de trappe"},
+              {"id": "MakeCargoCassette", "name": "Cassette de fret"},
+              {"id": "MakeStarTracker", "name": "Viseur stellaire"},
+              {"id": "MakeRouteMemory", "name": "Mémoire de navigation"},
+              {"id": "MakeNavigationBench", "name": "Centrale de navigation"},
+              {"id": "MakeBulkHold", "name": "Soute de fret renforcée"},
+              {"id": "MakeExtendedTank", "name": "Réservoir longue portée"},
+              {"id": "MakeServiceSpine", "name": "Ossature de servitude"},
+              {"id": "BatchSealRings", "name": "Découpe de joints en série"}
+            ]
+          }
+        },
+        {
+          "id": "DeepMining",
+          "name": "Outillage minier",
+          "requires": {
+            "technologies": ["MiningRotations"],
+            "hub_deliveries": {"ShockMount": 8, "TitaniumSpindle": 4}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeCermetBlank", "name": "Ébauche de cermet"},
+              {"id": "MakeCuttingPellet", "name": "Pastille de coupe frittée"},
+              {"id": "MakeCutterSeat", "name": "Siège de pastille"},
+              {"id": "MakeCutterWheel", "name": "Molette de forage"},
+              {"id": "MakeCoreBarrel", "name": "Tube carottier"},
+              {"id": "MakeCoreChuck", "name": "Mandrin de carottage"},
+              {"id": "MakeReductionGear", "name": "Roue de réducteur"},
+              {"id": "MakePlanetaryGearbox", "name": "Réducteur épicycloïdal"},
+              {"id": "MakeTorqueLimiter", "name": "Limiteur de couple"},
+              {"id": "MakeDeepDrillDrive", "name": "Entraînement de forage profond"},
+              {"id": "MakeVibrationPickup", "name": "Capteur de vibration"},
+              {"id": "MakeCoringHead", "name": "Tête de carottage à faible vibration"},
+              {"id": "MakeHardRockDrill", "name": "Foreuse de roche dure"},
+              {"id": "PrecisionGears", "name": "Taillage d’engrenages sur barreau"}
+            ]
+          }
+        },
+        {
+          "id": "LongRange",
+          "name": "Prospection longue portée",
+          "requires": {
+            "technologies": ["SpaceTransport", "DeepMining"],
+            "hub_deliveries": {"NavigationBench": 2, "DeepDrillDrive": 2}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeRangeKit", "name": "Extension de plateforme longue portée"},
+              {"id": "MakeLongRangeBus", "name": "Module de navigation longue portée"}
+            ],
+            "routes": [
+              {"id": "Nivea", "name": "Nivéa"}
+            ],
+            "platform_tiers": [3]
+          }
+        }
+      ]
+    },
+    {
+      "tier": 3,
+      "world": "Nivea",
+      "name": "Nivéa",
+      "opens_when": {"event": "route_unlocked", "route": "Nivea"},
+      "objective": "Transformer le pyrochlore en niobium. Équiper la foreuse et mesurer le champ magnétique pour ouvrir la route d’Iris.",
+      "technologies": [
+        {
+          "id": "ColdMetallurgy",
+          "name": "Métallurgie des supraconducteurs",
+          "requires": {
+            "technologies": ["LongRange"],
+            "hub_deliveries": {},
+            "first_returns": ["Nivea"]
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakePyrochloreGrit", "name": "Granulé de pyrochlore"},
+              {"id": "MakeNiobiumOxide", "name": "Oxyde de niobium purifié"},
+              {"id": "MakeNiobiumBillet", "name": "Billette de niobium"},
+              {"id": "MakeNiobiumRibbon", "name": "Ruban de niobium"},
+              {"id": "MakeNiobiumWire", "name": "Fil de niobium"},
+              {"id": "MakeSectorSpar", "name": "Nervure de secteur"}
+            ]
+          }
+        },
+        {
+          "id": "CryogenicEngineering",
+          "name": "Cryogénie de l’hélium",
+          "requires": {
+            "technologies": ["ColdMetallurgy"],
+            "hub_deliveries": {"NiobiumBillet": 6, "VacuumJacket": 2}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "ColdBench", "name": "Atelier cryogénique"},
+              {"id": "HeliumWell", "name": "Puits de gaz hélié"}
+            ],
+            "recipes": [
+              {"id": "MakeHeliumGas", "name": "Hélium purifié"},
+              {"id": "MakeLiquidHelium", "name": "Hélium liquide"},
+              {"id": "MakeColdFinger", "name": "Doigt froid"},
+              {"id": "MakeCryoSeal", "name": "Joint cryogénique"},
+              {"id": "MakeCryoLine", "name": "Ligne de transfert cryogénique"},
+              {"id": "MakeThermalAnchor", "name": "Ancrage thermique"},
+              {"id": "MakeCryostat", "name": "Cryostat de maintien"}
+            ]
+          }
+        },
+        {
+          "id": "SuperconductingMagnets",
+          "name": "Aimants supraconducteurs",
+          "requires": {
+            "technologies": ["CryogenicEngineering"],
+            "hub_deliveries": {"CryoSeal": 4, "NiobiumWire": 12}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeTinCoreWire", "name": "Fil à âme d’étain"},
+              {"id": "MakeTwistedStrand", "name": "Toron multifilamentaire"},
+              {"id": "MakeSuperStrand", "name": "Toron supraconducteur réagi"},
+              {"id": "MakeCurrentLead", "name": "Amenée de courant"},
+              {"id": "MakeColdBobbin", "name": "Mandrin cryogénique"},
+              {"id": "MakeDipoleCoil", "name": "Bobine dipolaire"},
+              {"id": "MakeFieldYoke", "name": "Culasse magnétique feuilletée"},
+              {"id": "MakeVectorMagnet", "name": "Aimant de déviation"},
+              {"id": "MakeFluxSensor", "name": "Capteur de flux"},
+              {"id": "MakePersistentSwitch", "name": "Commutateur supraconducteur"},
+              {"id": "MakeFieldCartridge", "name": "Cartouche de champ froid"},
+              {"id": "MakeDipoleWinding", "name": "Ébauche bobinée dipolaire"}
+            ]
+          }
+        },
+        {
+          "id": "PrismProspecting",
+          "name": "Prospection des géodes d’Iris",
+          "requires": {
+            "technologies": ["SuperconductingMagnets", "DeepMining"],
+            "hub_deliveries": {"FluxSensor": 2, "CoringHead": 1}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeCrystalDrill", "name": "Carottier pour géodes"}
+            ],
+            "routes": [
+              {"id": "Iris", "name": "Iris"}
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tier": 4,
+      "world": "Iris",
+      "name": "Iris",
+      "opens_when": {"event": "route_unlocked", "route": "Iris"},
+      "objective": "Tailler les cristaux en optiques de référence. Utiliser ces instruments pour assembler l’anneau et pour tracer la route d’Umbra.",
+      "technologies": [
+        {
+          "id": "CrystalOptics",
+          "name": "Optique cristalline",
+          "requires": {
+            "technologies": ["PrismProspecting"],
+            "hub_deliveries": {},
+            "first_returns": ["Iris"]
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "OpticsLab", "name": "Atelier de polissage optique"}
+            ],
+            "recipes": [
+              {"id": "MakeOrientedBlank", "name": "Ébauche cristalline clivée"},
+              {"id": "MakeAnnealedBlank", "name": "Ébauche cristalline recuite"},
+              {"id": "MakePrismPlate", "name": "Lame prismatique"},
+              {"id": "MakePrismRod", "name": "Barreau optique"},
+              {"id": "MakePolishedPrism", "name": "Prisme poli"},
+              {"id": "MakeWaveguide", "name": "Guide d’onde optique"},
+              {"id": "MakeSplitterCube", "name": "Cube séparateur optique"},
+              {"id": "MakeCollimator", "name": "Collimateur à doublet"},
+              {"id": "MakeNarrowFilter", "name": "Filtre à bande étroite"},
+              {"id": "MakeFibreCoupler", "name": "Coupleur à fibre"}
+            ]
+          }
+        },
+        {
+          "id": "SpectralMetrology",
+          "name": "Métrologie spectrale",
+          "requires": {
+            "technologies": ["CrystalOptics"],
+            "hub_deliveries": {"PolishedPrism": 4, "Waveguide": 4}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeReferenceEtalon", "name": "Étalon spectral"},
+              {"id": "MakeReferenceCavity", "name": "Cavité de référence"},
+              {"id": "MakeDetectorHead", "name": "Tête de détection"},
+              {"id": "MakeOpticalDelay", "name": "Ligne à retard optique"},
+              {"id": "MakeSpectralReference", "name": "Référence spectrale"},
+              {"id": "MakeReferenceInterferometer", "name": "Interféromètre de référence"},
+              {"id": "MakeBeamSteerer", "name": "Miroir orientable asservi"},
+              {"id": "MakeDataFibreLink", "name": "Liaison de données optique"},
+              {"id": "OpticalGradeFilter", "name": "Filtre par dépôt sous vide"}
+            ]
+          }
+        },
+        {
+          "id": "GateEngineering",
+          "name": "Ingénierie de l’anneau",
+          "requires": {
+            "technologies": ["SuperconductingMagnets", "SpectralMetrology"],
+            "hub_deliveries": {"SectorSpar": 4, "ReferenceInterferometer": 2}
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "RingWorks", "name": "Gabarit d’assemblage annulaire"}
+            ],
+            "recipes": [
+              {"id": "MakeSplicePlate", "name": "Éclisse de jonction"},
+              {"id": "MakeArcSkin", "name": "Peau courbe d’anneau"},
+              {"id": "MakeBusContact", "name": "Contact de barre collectrice"},
+              {"id": "MakeFieldBraid", "name": "Tresse de champ"},
+              {"id": "MakeExpansionJoint", "name": "Joint de dilatation"},
+              {"id": "MakeSectorBusbar", "name": "Barre collectrice de secteur"},
+              {"id": "MakeAlignmentFoot", "name": "Pied de mise à niveau"},
+              {"id": "MakeAnchorChair", "name": "Selle d’ancrage"},
+              {"id": "MakeFiducialMark", "name": "Mire d’alignement optique"},
+              {"id": "MakeArcEncoder", "name": "Codeur angulaire"},
+              {"id": "MakeLowerArc", "name": "Arc porteur inférieur"},
+              {"id": "MakeSideArc", "name": "Arc latéral de guidage"},
+              {"id": "MakeKeystoneArc", "name": "Arc de fermeture"},
+              {"id": "MakeFieldRail", "name": "Rail de champ"},
+              {"id": "MakeLightRail", "name": "Rail optique de secteur"},
+              {"id": "MakeFootSegment", "name": "Segment d’assise"},
+              {"id": "MakeFlankSegment", "name": "Segment latéral"},
+              {"id": "MakeCrownSegment", "name": "Segment de couronne"},
+              {"id": "PressSectorRibs", "name": "Nervures de secteur embouties"}
+            ],
+            "stargate_stages": ["ring"]
+          }
+        },
+        {
+          "id": "DeepSpace",
+          "name": "Navigation subspatiale",
+          "requires": {
+            "technologies": ["SuperconductingMagnets", "SpectralMetrology"],
+            "hub_deliveries": {"FluxSensor": 4, "SpectralReference": 4}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeGradientMap", "name": "Carte de gradient étalonnée"},
+              {"id": "MakePhaseCompass", "name": "Compas de phase"},
+              {"id": "MakeResonancePickup", "name": "Sonde de résonance"},
+              {"id": "MakeAbyssDrill", "name": "Foreuse à suivi de résonance"},
+              {"id": "MakeDeepSpaceBus", "name": "Module de navigation subspatiale"},
+              {"id": "MakeDeepTank", "name": "Réservoir isolé de grande autonomie"}
+            ],
+            "routes": [
+              {"id": "Umbra", "name": "Umbra"}
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "tier": 5,
+      "world": "Umbra",
+      "name": "Umbra",
+      "opens_when": {"event": "route_unlocked", "route": "Umbra"},
+      "objective": "Accorder les cristaux résonants, installer les stabilisateurs et fournir au chantier l’énergie nécessaire pour ouvrir le Stargate.",
+      "technologies": [
+        {
+          "id": "ResonantMatter",
+          "name": "Matière résonante",
+          "requires": {
+            "technologies": ["DeepSpace"],
+            "hub_deliveries": {},
+            "first_returns": ["Umbra"]
+          },
+          "unlocks": {
+            "buildings": [
+              {"id": "Resonator", "name": "Chambre de résonance"}
+            ],
+            "recipes": [
+              {"id": "MakeResonantGrains", "name": "Grains de minerai résonant"},
+              {"id": "MakeSortedGrains", "name": "Grains à fréquence accordée"},
+              {"id": "MakeResonantSeed", "name": "Germe résonant"},
+              {"id": "MakeResonantBoule", "name": "Monocristal résonant"},
+              {"id": "MakeResonanceTile", "name": "Tuile résonante"},
+              {"id": "MakePhaseLens", "name": "Lentille de phase"},
+              {"id": "MakeSpectralInk", "name": "Encre de marquage spectral"}
+            ]
+          }
+        },
+        {
+          "id": "ResonanceControl",
+          "name": "Mesure et contrôle du vortex",
+          "requires": {
+            "technologies": ["ResonantMatter"],
+            "hub_deliveries": {"ResonanceTile": 4, "PhaseLens": 2}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakePhaseGrating", "name": "Réseau de phase"},
+              {"id": "MakeResonanceBridge", "name": "Pont de résonance"},
+              {"id": "MakePhaseAnchor", "name": "Ancre de phase"},
+              {"id": "MakeVortexProbe", "name": "Sonde de vortex"}
+            ]
+          }
+        },
+        {
+          "id": "GateStabilization",
+          "name": "Stabilisation du vortex",
+          "requires": {
+            "technologies": ["GateEngineering", "ResonanceControl"],
+            "hub_deliveries": {"ResonanceTile": 8, "VectorMagnet": 4}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeQuadrupoleCoil", "name": "Bobinage quadripolaire"},
+              {"id": "MakeGradientModule", "name": "Module de gradient"},
+              {"id": "MakeHeatIntercept", "name": "Écran thermique intermédiaire"},
+              {"id": "MakeStabilizerCryostat", "name": "Cryostat de stabilisateur"},
+              {"id": "MakePhaseWindow", "name": "Fenêtre de phase"},
+              {"id": "MakePhaseCombiner", "name": "Combineur de phase"},
+              {"id": "MakeVectorReference", "name": "Référence vectorielle"},
+              {"id": "MakeFeedbackHead", "name": "Tête de contre-réaction"},
+              {"id": "MakeDampingLattice", "name": "Réseau amortisseur"},
+              {"id": "MakeServoChannel", "name": "Voie d’asservissement"},
+              {"id": "MakeStabilityComputer", "name": "Calculateur de stabilité"},
+              {"id": "MakeStabilizerFrame", "name": "Châssis de stabilisateur"},
+              {"id": "MakeColdStabilizer", "name": "Bloc froid de stabilisation"},
+              {"id": "MakePhaseStabilizer", "name": "Stabilisateur de phase"},
+              {"id": "MakeQuadrupoleWinding", "name": "Ébauche bobinée quadripolaire"}
+            ],
+            "stargate_stages": ["stabilizers"]
+          }
+        },
+        {
+          "id": "GatePower",
+          "name": "Alimentation du Stargate",
+          "requires": {
+            "technologies": ["GateStabilization", "GridRegulation"],
+            "hub_deliveries": {"PhaseStabilizer": 2, "PowerCell": 20}
+          },
+          "unlocks": {
+            "recipes": [
+              {"id": "MakeCapacitorFilm", "name": "Film diélectrique métallisé"},
+              {"id": "MakeCapacitorRoll", "name": "Bobinage capacitif"},
+              {"id": "MakePulseCapacitor", "name": "Condensateur de charge"},
+              {"id": "MakeDisconnectUnit", "name": "Sectionneur de charge"},
+              {"id": "MakeShutoffDrive", "name": "Servomoteur de sectionnement"},
+              {"id": "MakeDumpResistor", "name": "Résistance de décharge"},
+              {"id": "MakeColdPowerFeed", "name": "Traversée de puissance froide"},
+              {"id": "MakeChargeMeter", "name": "Compteur de charge"},
+              {"id": "MakeChargeRegulator", "name": "Régulateur de charge du portail"},
+              {"id": "MakeInterlockPanel", "name": "Pupitre de verrouillage"},
+              {"id": "MakeGateCapacitorBank", "name": "Batterie de condensateurs du portail"},
+              {"id": "MakeGatePowerCoupler", "name": "Coupleur de puissance du Stargate"},
+              {"id": "MakeActivationConsole", "name": "Console d’ouverture"}
+            ],
+            "stargate_stages": ["power"]
+          }
+        }
+      ]
+    }
+  ],
+  "victory": {"world": "Island", "building": "GateSite", "completion_event": "StargateOpened"}
+}

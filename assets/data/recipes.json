@@ -1,0 +1,3377 @@
+{
+  "raw_materials": [
+    {
+      "id": "Quartz", "name": "Quartz", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Filons siliceux",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Limestone", "name": "Calcaire", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Falaises calcaires",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Clay", "name": "Argile", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Berges",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Bauxite", "name": "Bauxite", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Plateaux latéritiques",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Cassiterite", "name": "Cassitérite", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Filons granitiques",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "RockSalt", "name": "Sel gemme", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Dômes salins",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "FlakeGraphite", "name": "Graphite en paillettes", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Affleurements métamorphiques",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "FreshWater", "name": "Eau douce", "origin": "extension",
+      "world": "Island", "source": "WaterIntake", "site": "Source pérenne, lac ou rivière",
+      "unit": "L", "transport": "pipe"
+    },
+    {
+      "id": "CompressedAir", "name": "Air comprimé", "origin": "extension",
+      "world": "Island", "source": "AirIntake", "site": "Atmosphère de l’île",
+      "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "id": "WellGas", "name": "Gaz de puits hélié", "origin": "extension",
+      "world": "Island", "source": "HeliumWell", "site": "Poche de gaz hélié",
+      "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "id": "Magnesite", "name": "Magnésite", "origin": "extension",
+      "world": "Island", "source": "Extractor", "site": "Lentilles de magnésite",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Rutile", "name": "Rutile", "origin": "extension",
+      "world": "Aster", "source": "RocketMission", "site": "Terrasses basaltiques",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Pyrochlore", "name": "Pyrochlore", "origin": "extension",
+      "world": "Nivea", "source": "RocketMission", "site": "Dômes carbonatitiques",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "PrismCrystal", "name": "Cristal prismatique", "origin": "extension",
+      "world": "Iris", "source": "RocketMission", "site": "Géodes des hauts plateaux",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "ResonantOre", "name": "Minerai résonant", "origin": "extension",
+      "world": "Umbra", "source": "RocketMission", "site": "Failles de marée",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "IronOre", "name": "minerai de fer", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "CopperOre", "name": "minerai de cuivre", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "GoldOre", "name": "minerai d'or", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Stone", "name": "pierre", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Coal", "name": "charbon", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "CrudeOil", "name": "pétrole brut", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "UraniumOre", "name": "minerai d'uranium", "origin": "base",
+      "world": "Island", "source": "Extractor", "site": "Gisement dédié",
+      "unit": "unit", "transport": "belt"
+    },
+    {
+      "id": "Biomass", "name": "biomasse", "origin": "base",
+      "world": "Island", "source": "HandHarvest", "site": "Arbres et buissons",
+      "unit": "unit", "transport": "belt"
+    }
+  ],
+  "fluids_and_chemicals": [
+    {
+      "item": "FreshWater", "name": "Eau douce", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "FilteredWater", "name": "Eau filtrée", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "PureWater", "name": "Eau déminéralisée", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "Brine", "name": "Saumure", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "SaltBath", "name": "Bain salin de traitement", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "Coolant", "name": "Fluide caloporteur", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "Emulsion", "name": "Émulsion d’usinage", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "LappingSlurry", "name": "Suspension de polissage", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "GraphiteDispersion", "name": "Dispersion de graphite", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "ImpregnationVarnish", "name": "Vernis d’imprégnation", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "PolymerResin", "name": "Résine de stratification", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "ProcessGlycol", "name": "Glycol de procédé", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "PetroFeed", "name": "Charge pétrolière liquide", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "BaseOil", "name": "Huile de base", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "LightFraction", "name": "Coupe pétrolière légère", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "CeramicSlip", "name": "Barbotine céramique", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "LiquidHelium", "name": "Hélium liquide", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "SpectralInk", "name": "Encre de marquage spectral", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "DriveFluid", "name": "Fluide de propulsion ionique", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "TitaniumFeed", "name": "Charge chlorurée de titane", "origin": "extension",
+      "phase": "liquid", "unit": "L", "transport": "pipe"
+    },
+    {
+      "item": "CompressedAir", "name": "Air comprimé", "origin": "extension",
+      "phase": "gas", "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "item": "DryNitrogen", "name": "Azote sec", "origin": "extension",
+      "phase": "gas", "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "item": "WellGas", "name": "Gaz de puits hélié", "origin": "extension",
+      "phase": "gas", "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "item": "HeliumGas", "name": "Hélium purifié", "origin": "extension",
+      "phase": "gas", "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "item": "ChlorideFeed", "name": "Réactif chloruré de procédé", "origin": "extension",
+      "phase": "gas", "unit": "Nm3", "transport": "pipe"
+    },
+    {
+      "item": "WashingSoda", "name": "Carbonate de sodium", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "Alumina", "name": "Alumine", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "Magnesia", "name": "Magnésie calcinée", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "MagnesiumMetal", "name": "Magnésium métal", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "TitaniumOxide", "name": "Oxyde de titane purifié", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "NiobiumOxide", "name": "Oxyde de niobium purifié", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "GraphitePowder", "name": "Poudre de graphite", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "Quicklime", "name": "Chaux vive", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "GlassFrit", "name": "Fritte de verre", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "Elastomer", "name": "Élastomère technique", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "SiliconMetal", "name": "Silicium métallurgique", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "ElectronicSilicon", "name": "Silicium de qualité électronique", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "MagnesiumSalt", "name": "Sel de magnésium déshydraté", "origin": "extension",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "CrudeOil", "name": "pétrole brut", "origin": "base",
+      "phase": "liquid", "unit": "unit", "transport": "belt",
+      "note": "Unité de pétrole du jeu actuel. La raffinerie la transfère en litres de charge pétrolière."
+    },
+    {
+      "item": "Carbon", "name": "carbone", "origin": "base",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    },
+    {
+      "item": "Plastic", "name": "plastique", "origin": "base",
+      "phase": "solid", "unit": "unit", "transport": "belt"
+    }
+  ],
+  "conventions": {
+    "schema_version": 1,
+    "locale": "fr",
+    "tick_rate_hz": 20,
+    "balance_status": "proposition à tester en partie normale",
+    "starting_inventory": {"IronPlate": 50},
+    "starting_world": "Island",
+    "processing_world": "Island",
+    "units": {
+      "unit": "Pièce ou lot de solide. Pour CrudeOil, une unité du jeu fournit un litre de charge liquide.",
+      "L": "Litre de liquide.",
+      "Nm3": "Mètre cube de gaz aux conditions normales.",
+      "duration_ticks": "Ticks à pleine alimentation, sans module.",
+      "active_power_w": "Puissance par machine en marche. Énergie nominale du lot en joules = puissance × durée en ticks / 20."
+    },
+    "catalog": "Les matières premières identifient toutes les sources naturelles. Le registre des fluides et réactifs précise leurs unités et leur transport. Les autres produits de fabrication figurent dans components.",
+    "output_rule": "Chaque lot a un seul produit. Toute sa quantité occupe la même sortie.",
+    "reusable_tool_rule": "Le gabarit reste installé dans un logement séparé des entrées consommées.",
+    "inputs_rule": "Une entrée par identifiant, dans l’ordre des ports. Les liquides et gaz en conduite occupent des prises dédiées. Les quantités représentent un lot de gameplay.",
+    "research_rule": "Les parents, les livraisons cumulées au hub et les premiers retours demandés doivent tous être acquis. Un retour est enregistré à quai sur l’île.",
+    "construction_rule": "Les coûts de pose et d’amélioration sont débités une fois. Seuls les objets déposés au chantier remplissent les étapes de l’anneau.",
+    "seed_rule": "Garantir chaque ressource obligatoire de l’île et au moins un gisement de la cargaison indiquée pour chaque destination.",
+    "route_rule": "Les distances sont des unités abstraites. Le réservoir et la navigation doivent couvrir le coût et la portée indiqués. Chaque fusée conserve ses équipements. Les exemples supposent une sortie de quai libre à une unité par seconde. Une soute de fret renforcée devient disponible après les rotations.",
+    "site_rule": "L’ordre des sockets suit le périmètre de l’anneau. Chaque emplacement reçoit exactement sa pièce. Les stabilisateurs et la charge sont sauvegardés avec le chantier."
+  },
+  "recipes": [
+    {
+      "id": "SmeltIronOre", "name": "Fonte du minerai de fer",
+      "machine": "Furnace", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "IronOre", "amount": 1}],
+      "output": {"item": "IronPlate", "amount": 1}
+    },
+    {
+      "id": "SmeltCopperOre", "name": "Fonte du minerai de cuivre",
+      "machine": "Furnace", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "CopperOre", "amount": 1}],
+      "output": {"item": "CopperPlate", "amount": 1}
+    },
+    {
+      "id": "SmeltGoldOre", "name": "Fonte du minerai d'or",
+      "machine": "Furnace", "duration_ticks": 60, "origin": "base",
+      "inputs": [{"item": "GoldOre", "amount": 1}],
+      "output": {"item": "GoldPlate", "amount": 1}
+    },
+    {
+      "id": "SmeltUraniumOre", "name": "Fonte du minerai d'uranium",
+      "machine": "Furnace", "duration_ticks": 80, "origin": "base",
+      "inputs": [{"item": "UraniumOre", "amount": 1}],
+      "output": {"item": "UraniumPlate", "amount": 1}
+    },
+    {
+      "id": "SmeltCrushedIronOre", "name": "Fonte du minerai de fer broyé",
+      "machine": "Furnace", "duration_ticks": 20, "origin": "base",
+      "inputs": [{"item": "CrushedIronOre", "amount": 1}],
+      "output": {"item": "IronPlate", "amount": 1}
+    },
+    {
+      "id": "SmeltCrushedCopperOre", "name": "Fonte du minerai de cuivre broyé",
+      "machine": "Furnace", "duration_ticks": 20, "origin": "base",
+      "inputs": [{"item": "CrushedCopperOre", "amount": 1}],
+      "output": {"item": "CopperPlate", "amount": 1}
+    },
+    {
+      "id": "Wire", "name": "Fil de cuivre",
+      "machine": "Mill", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "CopperPlate", "amount": 1}],
+      "output": {"item": "CopperWire", "amount": 2}
+    },
+    {
+      "id": "IronRod", "name": "Tige de fer",
+      "machine": "Mill", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "IronPlate", "amount": 1}],
+      "output": {"item": "IronRod", "amount": 2}
+    },
+    {
+      "id": "MakeCopperStrip", "name": "Feuillard de cuivre",
+      "machine": "Mill", "duration_ticks": 60, "origin": "extension",
+      "inputs": [{"item": "CopperPlate", "amount": 2}],
+      "output": {"item": "CopperStrip", "amount": 3}
+    },
+    {
+      "id": "MakeIronStrip", "name": "Feuillard de fer",
+      "machine": "Mill", "duration_ticks": 60, "origin": "extension",
+      "inputs": [{"item": "IronPlate", "amount": 2}],
+      "output": {"item": "IronStrip", "amount": 3}
+    },
+    {
+      "id": "Gear", "name": "Engrenage",
+      "machine": "Assembler", "duration_ticks": 80, "origin": "base",
+      "inputs": [{"item": "IronPlate", "amount": 2}],
+      "output": {"item": "IronGear", "amount": 1}
+    },
+    {
+      "id": "MakeRivet", "name": "Rivet à tête ronde",
+      "machine": "Assembler", "duration_ticks": 60, "origin": "extension",
+      "inputs": [{"item": "IronRod", "amount": 2}],
+      "output": {"item": "Rivet", "amount": 6}
+    },
+    {
+      "id": "MakeWoundCoil", "name": "Bobine de cuivre",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "CopperWire", "amount": 6}, {"item": "IronRod", "amount": 1}],
+      "output": {"item": "WoundCoil", "amount": 1}
+    },
+    {
+      "id": "MakeEarthingBar", "name": "Barrette de terre",
+      "machine": "Assembler", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 2}, {"item": "Rivet", "amount": 2}],
+      "output": {"item": "EarthingBar", "amount": 1}
+    },
+    {
+      "id": "Motor", "name": "Moteur électrique",
+      "machine": "Assembler", "duration_ticks": 120, "origin": "base",
+      "inputs": [{"item": "IronGear", "amount": 1}, {"item": "IronRod", "amount": 2}, {"item": "CopperWire", "amount": 4}],
+      "output": {"item": "ElectricMotor", "amount": 1}
+    },
+    {
+      "id": "MakeShaftCoupling", "name": "Manchon d’accouplement",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "IronRod", "amount": 3}, {"item": "IronGear", "amount": 1}],
+      "output": {"item": "ShaftCoupling", "amount": 1}
+    },
+    {
+      "id": "MakeLiftingDrum", "name": "Tambour de treuil",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "IronPlate", "amount": 4}, {"item": "ShaftCoupling", "amount": 1}, {"item": "Rivet", "amount": 4}],
+      "output": {"item": "LiftingDrum", "amount": 1}
+    },
+    {
+      "id": "CrushIron", "name": "Minerai de fer broyé",
+      "machine": "Crusher", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "IronOre", "amount": 1}],
+      "output": {"item": "CrushedIronOre", "amount": 2}
+    },
+    {
+      "id": "CrushCopper", "name": "Minerai de cuivre broyé",
+      "machine": "Crusher", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "CopperOre", "amount": 1}],
+      "output": {"item": "CrushedCopperOre", "amount": 2}
+    },
+    {
+      "id": "Circuit", "name": "Circuit",
+      "machine": "Assembler", "duration_ticks": 60, "origin": "base",
+      "inputs": [{"item": "IronPlate", "amount": 1}, {"item": "CopperWire", "amount": 3}],
+      "output": {"item": "Circuit", "amount": 1}
+    },
+    {
+      "id": "MakeControlRelay", "name": "Relais de commande",
+      "machine": "Assembler", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "WoundCoil", "amount": 1}, {"item": "CopperStrip", "amount": 2}, {"item": "IronStrip", "amount": 1}],
+      "output": {"item": "ControlRelay", "amount": 1}
+    },
+    {
+      "id": "StoneBrick", "name": "Brique de pierre",
+      "machine": "Assembler", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "Stone", "amount": 2}],
+      "output": {"item": "StoneBrick", "amount": 1}
+    },
+    {
+      "id": "Carbon", "name": "Carbone",
+      "machine": "Assembler", "duration_ticks": 40, "origin": "base",
+      "inputs": [{"item": "Coal", "amount": 2}],
+      "output": {"item": "Carbon", "amount": 1}
+    },
+    {
+      "id": "SteelPlate", "name": "Plaque d'acier",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "base",
+      "inputs": [{"item": "IronPlate", "amount": 2}, {"item": "Carbon", "amount": 1}],
+      "output": {"item": "SteelPlate", "amount": 1}
+    },
+    {
+      "id": "AdvancedCircuit", "name": "Circuit avancé",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "base",
+      "inputs": [{"item": "Circuit", "amount": 2}, {"item": "GoldPlate", "amount": 1}],
+      "output": {"item": "AdvancedCircuit", "amount": 1}
+    },
+    {
+      "id": "Plastic", "name": "Plastique",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "base",
+      "inputs": [{"item": "CrudeOil", "amount": 2}, {"item": "Carbon", "amount": 1}],
+      "output": {"item": "Plastic", "amount": 2}
+    },
+    {
+      "id": "Battery", "name": "Batterie",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "base",
+      "inputs": [{"item": "CopperPlate", "amount": 2}, {"item": "Plastic", "amount": 1}],
+      "output": {"item": "Battery", "amount": 1}
+    },
+    {
+      "id": "PowerCell", "name": "Cellule énergétique",
+      "machine": "Assembler", "duration_ticks": 360, "origin": "base",
+      "inputs": [{"item": "Battery", "amount": 2}, {"item": "AdvancedCircuit", "amount": 1}],
+      "output": {"item": "PowerCell", "amount": 1}
+    },
+    {
+      "id": "UraniumFuelRod", "name": "Barre de combustible à l'uranium",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "base",
+      "inputs": [{"item": "UraniumPlate", "amount": 2}, {"item": "SteelPlate", "amount": 1}],
+      "output": {"item": "UraniumFuelRod", "amount": 1}
+    },
+    {
+      "id": "NuclearCore", "name": "Cœur nucléaire",
+      "machine": "Assembler", "duration_ticks": 400, "origin": "base",
+      "inputs": [{"item": "UraniumFuelRod", "amount": 2}, {"item": "AdvancedCircuit", "amount": 1}],
+      "output": {"item": "NuclearCore", "amount": 1}
+    },
+    {
+      "id": "FusionCore", "name": "Cœur de fusion",
+      "machine": "Assembler", "duration_ticks": 600, "origin": "base",
+      "inputs": [{"item": "NuclearCore", "amount": 1}, {"item": "PowerCell", "amount": 2}],
+      "output": {"item": "FusionCore", "amount": 1}
+    },
+    {
+      "id": "QuantumProcessor", "name": "Processeur quantique",
+      "machine": "Assembler", "duration_ticks": 900, "origin": "base",
+      "inputs": [{"item": "FusionCore", "amount": 1}, {"item": "AdvancedCircuit", "amount": 2}],
+      "output": {"item": "QuantumProcessor", "amount": 1}
+    },
+    {
+      "id": "MakeTerminalBlock", "name": "Bornier de raccordement",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "StoneBrick", "amount": 1}, {"item": "CopperStrip", "amount": 2}, {"item": "Rivet", "amount": 2}],
+      "output": {"item": "TerminalBlock", "amount": 2}
+    },
+    {
+      "id": "MakeHeatingCoil", "name": "Résistance chauffante",
+      "machine": "Assembler", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "IronStrip", "amount": 3}, {"item": "StoneBrick", "amount": 2}],
+      "output": {"item": "HeatingCoil", "amount": 1}
+    },
+    {
+      "id": "MakeSteelBar", "name": "Barreau d’acier",
+      "machine": "Mill", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 2}],
+      "output": {"item": "SteelBar", "amount": 2}
+    },
+    {
+      "id": "MakeSteelFoil", "name": "Feuillard d’acier",
+      "machine": "Mill", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 1}],
+      "output": {"item": "SteelFoil", "amount": 4}
+    },
+    {
+      "id": "MakeCopperFoil", "name": "Feuille de cuivre",
+      "machine": "Mill", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 2}],
+      "output": {"item": "CopperFoil", "amount": 4}
+    },
+    {
+      "id": "MakePipeSection", "name": "Tronçon de tube",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelFoil", "amount": 4}],
+      "output": {"item": "PipeSection", "amount": 2}
+    },
+    {
+      "id": "MakeFlange", "name": "Bride de tuyauterie",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 2}],
+      "output": {"item": "Flange", "amount": 2}
+    },
+    {
+      "id": "MakeDishedHead", "name": "Fond bombé de cuve",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 3}],
+      "output": {"item": "DishedHead", "amount": 2}
+    },
+    {
+      "id": "MakeSteelChannel", "name": "Profilé en U",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 3}],
+      "output": {"item": "SteelChannel", "amount": 2}
+    },
+    {
+      "id": "MakeBearingBlank", "name": "Ébauche de bague",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 2}],
+      "output": {"item": "BearingBlank", "amount": 3}
+    },
+    {
+      "id": "MakeBallBlank", "name": "Ébauche de bille",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 1}],
+      "output": {"item": "BallBlank", "amount": 12}
+    },
+    {
+      "id": "MakeShimPack", "name": "Jeu de cales",
+      "machine": "Press", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "SteelFoil", "amount": 2}],
+      "output": {"item": "ShimPack", "amount": 3}
+    },
+    {
+      "id": "MakeLeafSpring", "name": "Lame de ressort",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelFoil", "amount": 3}],
+      "output": {"item": "LeafSpring", "amount": 2}
+    },
+    {
+      "id": "MakeFanBlade", "name": "Aube de ventilation",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "SteelFoil", "amount": 3}],
+      "output": {"item": "FanBlade", "amount": 4}
+    },
+    {
+      "id": "MakeMainShaft", "name": "Arbre de transmission",
+      "machine": "Lathe", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 2}],
+      "output": {"item": "MainShaft", "amount": 1}
+    },
+    {
+      "id": "MakeBearingRace", "name": "Chemin de roulement",
+      "machine": "Lathe", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "BearingBlank", "amount": 2}],
+      "output": {"item": "BearingRace", "amount": 2}
+    },
+    {
+      "id": "MakeBearingBall", "name": "Bille rectifiée",
+      "machine": "Lathe", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "BallBlank", "amount": 8}],
+      "output": {"item": "BearingBall", "amount": 8}
+    },
+    {
+      "id": "MakeThreadedStud", "name": "Goujon fileté",
+      "machine": "Lathe", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 1}],
+      "output": {"item": "ThreadedStud", "amount": 4}
+    },
+    {
+      "id": "MakeLeadScrew", "name": "Vis de translation",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 2}],
+      "output": {"item": "LeadScrew", "amount": 1}
+    },
+    {
+      "id": "MakeImpeller", "name": "Roue de pompe",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "SteelPlate", "amount": 2}, {"item": "MainShaft", "amount": 1}],
+      "output": {"item": "Impeller", "amount": 1}
+    },
+    {
+      "id": "MakeValveBody", "name": "Corps de vanne",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 2}, {"item": "Flange", "amount": 1}],
+      "output": {"item": "ValveBody", "amount": 1}
+    },
+    {
+      "id": "MakeBallBearing", "name": "Roulement à billes",
+      "machine": "Assembler", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "BearingRace", "amount": 4}, {"item": "BearingBall", "amount": 8}, {"item": "SteelFoil", "amount": 1}],
+      "output": {"item": "BallBearing", "amount": 2}
+    },
+    {
+      "id": "MakeSteelVessel", "name": "Cuve soudée",
+      "machine": "Assembler", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "DishedHead", "amount": 2}, {"item": "SteelPlate", "amount": 3}, {"item": "Flange", "amount": 2}],
+      "output": {"item": "SteelVessel", "amount": 1}
+    },
+    {
+      "id": "MakeGantryFrame", "name": "Portique mécanosoudé",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelChannel", "amount": 4}, {"item": "SteelPlate", "amount": 2}, {"item": "ThreadedStud", "amount": 4}],
+      "output": {"item": "GantryFrame", "amount": 1}
+    },
+    {
+      "id": "MakeServiceHoist", "name": "Treuil de manutention",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ElectricMotor", "amount": 1}, {"item": "LiftingDrum", "amount": 1}, {"item": "BallBearing", "amount": 2}],
+      "output": {"item": "ServiceHoist", "amount": 1}
+    },
+    {
+      "id": "MakePumpHead", "name": "Tête de pompe",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Impeller", "amount": 1}, {"item": "ValveBody", "amount": 1}, {"item": "BallBearing", "amount": 1}],
+      "output": {"item": "PumpHead", "amount": 1}
+    },
+    {
+      "id": "MakeVentilationFan", "name": "Ventilateur industriel",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "FanBlade", "amount": 4}, {"item": "ElectricMotor", "amount": 1}, {"item": "BallBearing", "amount": 1}],
+      "output": {"item": "VentilationFan", "amount": 1}
+    },
+    {
+      "id": "MakeGroundQuartz", "name": "Quartz moulu",
+      "machine": "Crusher", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "Quartz", "amount": 2}],
+      "output": {"item": "GroundQuartz", "amount": 3}
+    },
+    {
+      "id": "MakeLimestoneFlour", "name": "Farine calcaire",
+      "machine": "Crusher", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "Limestone", "amount": 2}],
+      "output": {"item": "LimestoneFlour", "amount": 3}
+    },
+    {
+      "id": "MakeTinConcentrate", "name": "Concentré d’étain",
+      "machine": "Crusher", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "Cassiterite", "amount": 3}],
+      "output": {"item": "TinConcentrate", "amount": 2}
+    },
+    {
+      "id": "MakeBauxiteMeal", "name": "Bauxite calibrée",
+      "machine": "Crusher", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "Bauxite", "amount": 3}],
+      "output": {"item": "BauxiteMeal", "amount": 3}
+    },
+    {
+      "id": "MakeGraphitePowder", "name": "Poudre de graphite",
+      "machine": "Crusher", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "FlakeGraphite", "amount": 2}],
+      "output": {"item": "GraphitePowder", "amount": 2}
+    },
+    {
+      "id": "MakeTinIngot", "name": "Lingot d’étain",
+      "machine": "Foundry", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "TinConcentrate", "amount": 2}, {"item": "Carbon", "amount": 1}],
+      "output": {"item": "TinIngot", "amount": 2}
+    },
+    {
+      "id": "MakeBearingBronze", "name": "Bronze de palier",
+      "machine": "Foundry", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CopperPlate", "amount": 3}, {"item": "TinIngot", "amount": 1}],
+      "output": {"item": "BearingBronze", "amount": 3}
+    },
+    {
+      "id": "MakeBronzeBushing", "name": "Coussinet en bronze",
+      "machine": "Foundry", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "BearingBronze", "amount": 2}],
+      "output": {"item": "BronzeBushing", "amount": 3}
+    },
+    {
+      "id": "MakeSolderWire", "name": "Fil de brasure sans plomb",
+      "machine": "Foundry", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "TinIngot", "amount": 3}, {"item": "CopperWire", "amount": 1}],
+      "output": {"item": "SolderWire", "amount": 4}
+    },
+    {
+      "id": "StampGears", "name": "Train d’engrenages découpé à la presse",
+      "machine": "Press", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "IronPlate", "amount": 5}],
+      "output": {"item": "IronGear", "amount": 4}
+    },
+    {
+      "id": "DrawBundledWire", "name": "Tréfilage du feuillard en continu",
+      "machine": "Winder", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 3}],
+      "output": {"item": "CopperWire", "amount": 6}
+    },
+    {
+      "id": "MakeHeatExchanger", "name": "Échangeur tubulaire",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 4}, {"item": "PipeSection", "amount": 4}, {"item": "Flange", "amount": 2}],
+      "output": {"item": "HeatExchanger", "amount": 1}
+    },
+    {
+      "id": "MakeShutoffValve", "name": "Vanne d’isolement",
+      "machine": "Assembler", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "ValveBody", "amount": 1}, {"item": "MainShaft", "amount": 1}, {"item": "GasketBlank", "amount": 1}],
+      "output": {"item": "ShutoffValve", "amount": 1}
+    },
+    {
+      "id": "MakePressureGauge", "name": "Manomètre à tube",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 2}, {"item": "IronGear", "amount": 1}, {"item": "Flange", "amount": 1}],
+      "output": {"item": "PressureGauge", "amount": 1}
+    },
+    {
+      "id": "MakeHeaterJacket", "name": "Chemise chauffante",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "HeatingCoil", "amount": 2}, {"item": "SteelFoil", "amount": 2}, {"item": "TerminalBlock", "amount": 1}],
+      "output": {"item": "HeaterJacket", "amount": 1}
+    },
+    {
+      "id": "MakeGasketBlank", "name": "Ébauche de joint plat",
+      "machine": "Press", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "CopperFoil", "amount": 2}],
+      "output": {"item": "GasketBlank", "amount": 4}
+    },
+    {
+      "id": "MakeBellows", "name": "Soufflet métallique",
+      "machine": "Press", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "SteelFoil", "amount": 4}, {"item": "Flange", "amount": 1}],
+      "output": {"item": "Bellows", "amount": 2}
+    },
+    {
+      "id": "MakeQuicklime", "name": "Chaux vive",
+      "machine": "Kiln", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "LimestoneFlour", "amount": 2}],
+      "output": {"item": "Quicklime", "amount": 2}
+    },
+    {
+      "id": "MakeFirebrick", "name": "Brique réfractaire",
+      "machine": "Kiln", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Clay", "amount": 3}, {"item": "GroundQuartz", "amount": 1}],
+      "output": {"item": "Firebrick", "amount": 3}
+    },
+    {
+      "id": "MakeStonewareRing", "name": "Bague en grès",
+      "machine": "Kiln", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Clay", "amount": 2}, {"item": "GroundQuartz", "amount": 2}],
+      "output": {"item": "StonewareRing", "amount": 2}
+    },
+    {
+      "id": "MakeGlassFrit", "name": "Fritte de verre",
+      "machine": "Kiln", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "GroundQuartz", "amount": 3}, {"item": "Quicklime", "amount": 1}],
+      "output": {"item": "GlassFrit", "amount": 3}
+    },
+    {
+      "id": "MakeClearGlass", "name": "Verre clair recuit",
+      "machine": "Kiln", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "GlassFrit", "amount": 3}],
+      "output": {"item": "ClearGlass", "amount": 2}
+    },
+    {
+      "id": "MakeTechnicalGlassBlank", "name": "Ébauche de verre technique",
+      "machine": "Kiln", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "GlassFrit", "amount": 3}, {"item": "GroundQuartz", "amount": 2}],
+      "output": {"item": "TechnicalGlassBlank", "amount": 2}
+    },
+    {
+      "id": "MakeGlassFilament", "name": "Filament de verre",
+      "machine": "Kiln", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "GlassFrit", "amount": 2}],
+      "output": {"item": "GlassFilament", "amount": 4}
+    },
+    {
+      "id": "MakeCeramicCrucible", "name": "Creuset réfractaire",
+      "machine": "Kiln", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "Clay", "amount": 3}, {"item": "Firebrick", "amount": 2}],
+      "output": {"item": "CeramicCrucible", "amount": 1}
+    },
+    {
+      "id": "MakeCeramicInsulator", "name": "Isolateur en céramique",
+      "machine": "Kiln", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "Clay", "amount": 3}, {"item": "GroundQuartz", "amount": 1}],
+      "output": {"item": "CeramicInsulator", "amount": 3}
+    },
+    {
+      "id": "MakeGlassCloth", "name": "Toile de verre",
+      "machine": "Winder", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "GlassFilament", "amount": 4}],
+      "output": {"item": "GlassCloth", "amount": 2}
+    },
+    {
+      "id": "MakeFilterCloth", "name": "Toile filtrante",
+      "machine": "Winder", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "GlassFilament", "amount": 3}, {"item": "IronStrip", "amount": 1}],
+      "output": {"item": "FilterCloth", "amount": 2}
+    },
+    {
+      "id": "MakeOpticalFlat", "name": "Plan de référence optique",
+      "machine": "Lathe", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "TechnicalGlassBlank", "amount": 2}, {"item": "GroundQuartz", "amount": 1}],
+      "output": {"item": "OpticalFlat", "amount": 1}
+    },
+    {
+      "id": "MakeSightGlass", "name": "Hublot de contrôle",
+      "machine": "Lathe", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "ClearGlass", "amount": 2}, {"item": "Flange", "amount": 1}, {"item": "StonewareRing", "amount": 1}],
+      "output": {"item": "SightGlass", "amount": 1}
+    },
+    {
+      "id": "MouldBushings", "name": "Coussinets moulés en série",
+      "machine": "Foundry", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "BearingBronze", "amount": 4}],
+      "reusable_tool": {"CeramicCrucible": 1},
+      "output": {"item": "BronzeBushing", "amount": 8}
+    },
+    {
+      "id": "MakeFilteredWater", "name": "Eau filtrée",
+      "machine": "ProcessPlant", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "FreshWater", "amount": 15}],
+      "output": {"item": "FilteredWater", "amount": 12}
+    },
+    {
+      "id": "MakePureWater", "name": "Eau déminéralisée",
+      "machine": "ProcessPlant", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "FilteredWater", "amount": 10}],
+      "output": {"item": "PureWater", "amount": 8}
+    },
+    {
+      "id": "MakeBrine", "name": "Saumure",
+      "machine": "ProcessPlant", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "RockSalt", "amount": 2}, {"item": "FilteredWater", "amount": 8}],
+      "output": {"item": "Brine", "amount": 10}
+    },
+    {
+      "id": "MakeWashingSoda", "name": "Carbonate de sodium",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Brine", "amount": 8}, {"item": "LimestoneFlour", "amount": 2}],
+      "output": {"item": "WashingSoda", "amount": 3}
+    },
+    {
+      "id": "MakeAlumina", "name": "Alumine",
+      "machine": "ProcessPlant", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "BauxiteMeal", "amount": 4}, {"item": "WashingSoda", "amount": 1}, {"item": "FilteredWater", "amount": 4}],
+      "output": {"item": "Alumina", "amount": 3}
+    },
+    {
+      "id": "MakeSaltBath", "name": "Bain salin de traitement",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "Brine", "amount": 6}, {"item": "WashingSoda", "amount": 1}],
+      "output": {"item": "SaltBath", "amount": 8}
+    },
+    {
+      "id": "MakeCeramicSlip", "name": "Barbotine céramique",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "Clay", "amount": 2}, {"item": "Alumina", "amount": 1}, {"item": "FilteredWater", "amount": 4}],
+      "output": {"item": "CeramicSlip", "amount": 8}
+    },
+    {
+      "id": "MakeGraphiteDispersion", "name": "Dispersion de graphite",
+      "machine": "ProcessPlant", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "GraphitePowder", "amount": 2}, {"item": "PureWater", "amount": 4}],
+      "output": {"item": "GraphiteDispersion", "amount": 6}
+    },
+    {
+      "id": "MakeCoolant", "name": "Fluide caloporteur",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "PureWater", "amount": 6}, {"item": "ProcessGlycol", "amount": 2}],
+      "output": {"item": "Coolant", "amount": 8}
+    },
+    {
+      "id": "MakeEmulsion", "name": "Émulsion d’usinage",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "BaseOil", "amount": 2}, {"item": "FilteredWater", "amount": 8}],
+      "output": {"item": "Emulsion", "amount": 10}
+    },
+    {
+      "id": "MakeLappingSlurry", "name": "Suspension de polissage",
+      "machine": "ProcessPlant", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "Alumina", "amount": 2}, {"item": "PureWater", "amount": 4}],
+      "output": {"item": "LappingSlurry", "amount": 6}
+    },
+    {
+      "id": "MakeImpregnationVarnish", "name": "Vernis d’imprégnation",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PolymerResin", "amount": 2}, {"item": "LightFraction", "amount": 3}],
+      "output": {"item": "ImpregnationVarnish", "amount": 5}
+    },
+    {
+      "id": "MakePolymerResin", "name": "Résine de stratification",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PetroFeed", "amount": 6}, {"item": "Carbon", "amount": 1}],
+      "output": {"item": "PolymerResin", "amount": 6}
+    },
+    {
+      "id": "MakeElastomer", "name": "Élastomère technique",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PolymerResin", "amount": 4}, {"item": "GraphitePowder", "amount": 1}],
+      "output": {"item": "Elastomer", "amount": 3}
+    },
+    {
+      "id": "MakeProcessGlycol", "name": "Glycol de procédé",
+      "machine": "ProcessPlant", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "LightFraction", "amount": 4}, {"item": "FilteredWater", "amount": 2}],
+      "output": {"item": "ProcessGlycol", "amount": 4}
+    },
+    {
+      "id": "MakePetroFeed", "name": "Charge pétrolière liquide",
+      "machine": "Refinery", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "CrudeOil", "amount": 8}],
+      "output": {"item": "PetroFeed", "amount": 8}
+    },
+    {
+      "id": "MakeBaseOil", "name": "Huile de base",
+      "machine": "Refinery", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "PetroFeed", "amount": 9}],
+      "output": {"item": "BaseOil", "amount": 6}
+    },
+    {
+      "id": "MakeLightFraction", "name": "Coupe pétrolière légère",
+      "machine": "Refinery", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "PetroFeed", "amount": 9}],
+      "output": {"item": "LightFraction", "amount": 6}
+    },
+    {
+      "id": "MakeDryNitrogen", "name": "Azote sec",
+      "machine": "Refinery", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CompressedAir", "amount": 15}],
+      "output": {"item": "DryNitrogen", "amount": 10}
+    },
+    {
+      "id": "MakeAluminumIngot", "name": "Lingot d’aluminium",
+      "machine": "ElectrolysisCell", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "Alumina", "amount": 4}, {"item": "Carbon", "amount": 2}],
+      "output": {"item": "AluminumIngot", "amount": 3}
+    },
+    {
+      "id": "MakeAlSilBillet", "name": "Billette d’alliage aluminium-silicium",
+      "machine": "Foundry", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "AluminumIngot", "amount": 3}, {"item": "SiliconMetal", "amount": 1}],
+      "output": {"item": "AlSilBillet", "amount": 3}
+    },
+    {
+      "id": "MakeSiliconMetal", "name": "Silicium métallurgique",
+      "machine": "Foundry", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "GroundQuartz", "amount": 3}, {"item": "Carbon", "amount": 2}],
+      "output": {"item": "SiliconMetal", "amount": 2}
+    },
+    {
+      "id": "MakeAluminumSheet", "name": "Tôle d’aluminium",
+      "machine": "Mill", "duration_ticks": 100, "origin": "extension",
+      "inputs": [{"item": "AluminumIngot", "amount": 2}],
+      "output": {"item": "AluminumSheet", "amount": 3}
+    },
+    {
+      "id": "MakeSealRing", "name": "Joint torique",
+      "machine": "Press", "duration_ticks": 80, "origin": "extension",
+      "inputs": [{"item": "Elastomer", "amount": 2}],
+      "output": {"item": "SealRing", "amount": 4}
+    },
+    {
+      "id": "MakeAluminumHoneycomb", "name": "Nid d’abeilles en aluminium",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "AluminumSheet", "amount": 2}],
+      "output": {"item": "AluminumHoneycomb", "amount": 2}
+    },
+    {
+      "id": "MakeFinPack", "name": "Paquet d’ailettes",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "AluminumSheet", "amount": 2}, {"item": "CopperStrip", "amount": 1}],
+      "output": {"item": "FinPack", "amount": 2}
+    },
+    {
+      "id": "MakeCuttingOilCartridge", "name": "Cartouche de lubrification",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "PipeSection", "amount": 1}, {"item": "BaseOil", "amount": 4}],
+      "output": {"item": "CuttingOilCartridge", "amount": 2}
+    },
+    {
+      "id": "MakeCeramicSubstrate", "name": "Substrat d’alumine",
+      "machine": "Kiln", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "GreenSubstrate", "amount": 3}],
+      "output": {"item": "CeramicSubstrate", "amount": 3}
+    },
+    {
+      "id": "MakeGreenSubstrate", "name": "Plaque crue d’alumine",
+      "machine": "ProcessPlant", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "CeramicSlip", "amount": 6}],
+      "output": {"item": "GreenSubstrate", "amount": 3}
+    },
+    {
+      "id": "MakeMagnesia", "name": "Magnésie calcinée",
+      "machine": "Kiln", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Magnesite", "amount": 3}],
+      "output": {"item": "Magnesia", "amount": 2}
+    },
+    {
+      "id": "MakeMagnesiumMetal", "name": "Magnésium métal",
+      "machine": "ElectrolysisCell", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "MagnesiumSalt", "amount": 3}],
+      "output": {"item": "MagnesiumMetal", "amount": 2}
+    },
+    {
+      "id": "MakeMagnesiumSalt", "name": "Sel de magnésium déshydraté",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Magnesia", "amount": 2}, {"item": "Brine", "amount": 4}],
+      "output": {"item": "MagnesiumSalt", "amount": 3}
+    },
+    {
+      "id": "MakePumpSpindle", "name": "Arbre de pompe rectifié",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "MainShaft", "amount": 1}, {"item": "Emulsion", "amount": 2}],
+      "output": {"item": "PumpSpindle", "amount": 1}
+    },
+    {
+      "id": "MakePrecisionScrew", "name": "Vis à billes",
+      "machine": "Lathe", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "LeadScrew", "amount": 1}, {"item": "BearingBall", "amount": 6}, {"item": "Emulsion", "amount": 2}],
+      "output": {"item": "PrecisionScrew", "amount": 1}
+    },
+    {
+      "id": "MakeIndexTable", "name": "Plateau diviseur",
+      "machine": "Lathe", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "IronGear", "amount": 2}, {"item": "PrecisionScrew", "amount": 1}, {"item": "BallBearing", "amount": 2}],
+      "output": {"item": "IndexTable", "amount": 1}
+    },
+    {
+      "id": "MakePistonPair", "name": "Paire de pistons rodés",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "AlSilBillet", "amount": 2}, {"item": "Emulsion", "amount": 2}],
+      "output": {"item": "PistonPair", "amount": 1}
+    },
+    {
+      "id": "MakeDatumBlock", "name": "Cale étalon",
+      "machine": "Lathe", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 2}, {"item": "LappingSlurry", "amount": 2}],
+      "output": {"item": "DatumBlock", "amount": 2}
+    },
+    {
+      "id": "MakeVacuumPump", "name": "Pompe à vide",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PistonPair", "amount": 1}, {"item": "ElectricMotor", "amount": 1}, {"item": "PumpSpindle", "amount": 1}],
+      "output": {"item": "VacuumPump", "amount": 1}
+    },
+    {
+      "id": "MakeVacuumChamber", "name": "Enceinte à vide",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelVessel", "amount": 1}, {"item": "Bellows", "amount": 2}, {"item": "SightGlass", "amount": 1}],
+      "output": {"item": "VacuumChamber", "amount": 1}
+    },
+    {
+      "id": "MakeDosingPump", "name": "Pompe doseuse",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "PumpHead", "amount": 1}, {"item": "PrecisionScrew", "amount": 1}, {"item": "ElectricMotor", "amount": 1}],
+      "output": {"item": "DosingPump", "amount": 1}
+    },
+    {
+      "id": "MakeCleanHood", "name": "Hotte à flux filtré",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "FilterCloth", "amount": 2}, {"item": "VentilationFan", "amount": 1}, {"item": "ClearGlass", "amount": 1}],
+      "output": {"item": "CleanHood", "amount": 1}
+    },
+    {
+      "id": "MakeControlCabinet", "name": "Armoire de commande",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ControlRelay", "amount": 3}, {"item": "TerminalBlock", "amount": 4}, {"item": "Circuit", "amount": 2}],
+      "output": {"item": "ControlCabinet", "amount": 1}
+    },
+    {
+      "id": "MakeThermalProbe", "name": "Sonde de température",
+      "machine": "Bench", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CeramicInsulator", "amount": 1}, {"item": "CopperWire", "amount": 3}, {"item": "ControlRelay", "amount": 1}],
+      "output": {"item": "ThermalProbe", "amount": 2}
+    },
+    {
+      "id": "MakeDifferentialGauge", "name": "Capteur différentiel",
+      "machine": "Bench", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "PressureGauge", "amount": 1}, {"item": "Bellows", "amount": 1}, {"item": "Circuit", "amount": 1}],
+      "output": {"item": "DifferentialGauge", "amount": 1}
+    },
+    {
+      "id": "MakeOpticalBench", "name": "Banc optique",
+      "machine": "Bench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "OpticalFlat", "amount": 2}, {"item": "DatumBlock", "amount": 2}, {"item": "BronzeBushing", "amount": 2}],
+      "output": {"item": "OpticalBench", "amount": 1}
+    },
+    {
+      "id": "MakeTrimActuator", "name": "Actionneur de réglage fin",
+      "machine": "Bench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PrecisionScrew", "amount": 1}, {"item": "ElectricMotor", "amount": 1}, {"item": "ShimPack", "amount": 1}],
+      "output": {"item": "TrimActuator", "amount": 1}
+    },
+    {
+      "id": "MakeThermalController", "name": "Régulateur thermique",
+      "machine": "Bench", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "ThermalProbe", "amount": 2}, {"item": "ControlRelay", "amount": 1}, {"item": "AdvancedCircuit", "amount": 1}],
+      "output": {"item": "ThermalController", "amount": 1}
+    },
+    {
+      "id": "MakeCooledSleeve", "name": "Manchon à circulation thermique",
+      "machine": "ProcessPlant", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "PipeSection", "amount": 2}, {"item": "Flange", "amount": 2}, {"item": "Coolant", "amount": 4}],
+      "output": {"item": "CooledSleeve", "amount": 1}
+    },
+    {
+      "id": "MakePrepregGlass", "name": "Préimprégné de verre",
+      "machine": "Autoclave", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "GlassCloth", "amount": 3}, {"item": "PolymerResin", "amount": 4}],
+      "output": {"item": "PrepregGlass", "amount": 3}
+    },
+    {
+      "id": "MakeGlassLaminate", "name": "Stratifié verre-résine",
+      "machine": "Autoclave", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "PrepregGlass", "amount": 3}],
+      "output": {"item": "GlassLaminate", "amount": 2}
+    },
+    {
+      "id": "MakeSandwichPanel", "name": "Panneau sandwich",
+      "machine": "Autoclave", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "GlassLaminate", "amount": 2}, {"item": "AluminumHoneycomb", "amount": 1}],
+      "output": {"item": "SandwichPanel", "amount": 2}
+    },
+    {
+      "id": "MakeInsulatingTube", "name": "Tube isolant bobiné",
+      "machine": "Autoclave", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PrepregGlass", "amount": 2}],
+      "output": {"item": "InsulatingTube", "amount": 2}
+    },
+    {
+      "id": "MakeSealDiaphragm", "name": "Membrane renforcée",
+      "machine": "Autoclave", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "Elastomer", "amount": 2}, {"item": "GlassCloth", "amount": 1}],
+      "output": {"item": "SealDiaphragm", "amount": 3}
+    },
+    {
+      "id": "MakeStrainStrap", "name": "Sangle composite",
+      "machine": "Autoclave", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "GlassCloth", "amount": 2}, {"item": "Elastomer", "amount": 1}],
+      "output": {"item": "StrainStrap", "amount": 2}
+    },
+    {
+      "id": "MakeEnamelWire", "name": "Fil de cuivre émaillé",
+      "machine": "Winder", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "CopperWire", "amount": 4}, {"item": "ImpregnationVarnish", "amount": 2}],
+      "output": {"item": "EnamelWire", "amount": 4}
+    },
+    {
+      "id": "MakeTransformerCoil", "name": "Bobinage de transformateur",
+      "machine": "Winder", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "EnamelWire", "amount": 6}, {"item": "CeramicInsulator", "amount": 1}],
+      "output": {"item": "TransformerCoil", "amount": 1}
+    },
+    {
+      "id": "MakeBraidedCable", "name": "Tresse de puissance",
+      "machine": "Winder", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "CopperWire", "amount": 6}, {"item": "GlassFilament", "amount": 2}],
+      "output": {"item": "BraidedCable", "amount": 2}
+    },
+    {
+      "id": "MakePowerTransformer", "name": "Transformateur de puissance",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "TransformerCoil", "amount": 2}, {"item": "IronStrip", "amount": 4}, {"item": "TerminalBlock", "amount": 2}],
+      "output": {"item": "PowerTransformer", "amount": 1}
+    },
+    {
+      "id": "MakeCableHarness", "name": "Faisceau électrique",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "BraidedCable", "amount": 2}, {"item": "TerminalBlock", "amount": 2}, {"item": "StrainStrap", "amount": 1}],
+      "output": {"item": "CableHarness", "amount": 1}
+    },
+    {
+      "id": "MakeElectronicSilicon", "name": "Silicium de qualité électronique",
+      "machine": "Cleanroom", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SiliconMetal", "amount": 3}, {"item": "DryNitrogen", "amount": 4}],
+      "output": {"item": "ElectronicSilicon", "amount": 2}
+    },
+    {
+      "id": "MakeSiliconBoule", "name": "Monocristal de silicium",
+      "machine": "Cleanroom", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "ElectronicSilicon", "amount": 4}],
+      "reusable_tool": {"CeramicCrucible": 1},
+      "output": {"item": "SiliconBoule", "amount": 1}
+    },
+    {
+      "id": "MakeWaferBlank", "name": "Tranche de silicium sciée",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "SiliconBoule", "amount": 1}],
+      "output": {"item": "WaferBlank", "amount": 6}
+    },
+    {
+      "id": "MakePolishedWafer", "name": "Tranche de silicium polie",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "WaferBlank", "amount": 3}, {"item": "LappingSlurry", "amount": 3}, {"item": "PureWater", "amount": 4}],
+      "output": {"item": "PolishedWafer", "amount": 3}
+    },
+    {
+      "id": "MakeMaskBlank", "name": "Plaque de masque optique",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "TechnicalGlassBlank", "amount": 2}, {"item": "PureWater", "amount": 2}],
+      "output": {"item": "MaskBlank", "amount": 2}
+    },
+    {
+      "id": "MakePhotoMask", "name": "Masque de photogravure",
+      "machine": "Cleanroom", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "MaskBlank", "amount": 1}, {"item": "CopperFoil", "amount": 2}, {"item": "OpticalFlat", "amount": 1}],
+      "output": {"item": "PhotoMask", "amount": 1}
+    },
+    {
+      "id": "MakePatternedWafer", "name": "Tranche à motifs gravés",
+      "machine": "Cleanroom", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PolishedWafer", "amount": 2}],
+      "reusable_tool": {"PhotoMask": 1},
+      "output": {"item": "PatternedWafer", "amount": 2}
+    },
+    {
+      "id": "MakeLogicDie", "name": "Puce logique nue",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "PatternedWafer", "amount": 2}],
+      "output": {"item": "LogicDie", "amount": 6}
+    },
+    {
+      "id": "MakeSensorDie", "name": "Puce de mesure",
+      "machine": "Cleanroom", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PolishedWafer", "amount": 2}, {"item": "GoldPlate", "amount": 1}],
+      "output": {"item": "SensorDie", "amount": 4}
+    },
+    {
+      "id": "MakeChipCarrier", "name": "Support de puce",
+      "machine": "Cleanroom", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CeramicSubstrate", "amount": 2}, {"item": "CopperStrip", "amount": 2}],
+      "output": {"item": "ChipCarrier", "amount": 4}
+    },
+    {
+      "id": "MakeLogicPackage", "name": "Circuit logique encapsulé",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "LogicDie", "amount": 3}, {"item": "ChipCarrier", "amount": 3}, {"item": "GoldBondWire", "amount": 3}],
+      "output": {"item": "LogicPackage", "amount": 3}
+    },
+    {
+      "id": "MakeGoldBondWire", "name": "Fil de connexion en or",
+      "machine": "Cleanroom", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "GoldPlate", "amount": 1}],
+      "output": {"item": "GoldBondWire", "amount": 6}
+    },
+    {
+      "id": "MakeSensorPackage", "name": "Capteur encapsulé",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "SensorDie", "amount": 2}, {"item": "ChipCarrier", "amount": 2}, {"item": "GoldBondWire", "amount": 2}],
+      "output": {"item": "SensorPackage", "amount": 2}
+    },
+    {
+      "id": "MakeControlBoard", "name": "Carte de commande",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "LogicPackage", "amount": 2}, {"item": "GlassCircuitBoard", "amount": 1}, {"item": "SolderWire", "amount": 2}],
+      "output": {"item": "ControlBoard", "amount": 1}
+    },
+    {
+      "id": "MakeGlassCircuitBoard", "name": "Circuit imprimé multicouche",
+      "machine": "Cleanroom", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "GlassLaminate", "amount": 2}, {"item": "CopperFoil", "amount": 4}],
+      "output": {"item": "GlassCircuitBoard", "amount": 2}
+    },
+    {
+      "id": "MakeFlightComputer", "name": "Calculateur de vol",
+      "machine": "Bench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "ControlBoard", "amount": 2}, {"item": "SensorPackage", "amount": 2}, {"item": "AdvancedCircuit", "amount": 1}],
+      "output": {"item": "FlightComputer", "amount": 1}
+    },
+    {
+      "id": "MakeInertialUnit", "name": "Centrale inertielle",
+      "machine": "Bench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 3}, {"item": "TrimActuator", "amount": 1}, {"item": "ControlBoard", "amount": 1}],
+      "output": {"item": "InertialUnit", "amount": 1}
+    },
+    {
+      "id": "MakePowerConverter", "name": "Convertisseur de puissance",
+      "machine": "Bench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ControlBoard", "amount": 1}, {"item": "PowerTransformer", "amount": 1}, {"item": "HeatExchanger", "amount": 1}],
+      "output": {"item": "PowerConverter", "amount": 1}
+    },
+    {
+      "id": "LaminatedBoards", "name": "Pressage multicouche en autoclave",
+      "machine": "Autoclave", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "PrepregGlass", "amount": 3}, {"item": "CopperFoil", "amount": 5}],
+      "output": {"item": "GlassCircuitBoard", "amount": 4}
+    },
+    {
+      "id": "MakeThermalBlanket", "name": "Couverture thermique multicouche",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "AluminumSheet", "amount": 2}, {"item": "GlassCloth", "amount": 2}, {"item": "StrainStrap", "amount": 1}],
+      "output": {"item": "ThermalBlanket", "amount": 2}
+    },
+    {
+      "id": "MakeServiceManifold", "name": "Collecteur de servitude",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "ShutoffValve", "amount": 2}, {"item": "PipeSection", "amount": 3}, {"item": "DifferentialGauge", "amount": 1}],
+      "output": {"item": "ServiceManifold", "amount": 1}
+    },
+    {
+      "id": "MakeLandingStrut", "name": "Jambe d’atterrissage",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelChannel", "amount": 2}, {"item": "LeafSpring", "amount": 3}, {"item": "BronzeBushing", "amount": 2}],
+      "output": {"item": "LandingStrut", "amount": 1}
+    },
+    {
+      "id": "MakeCargoLatch", "name": "Verrou de soute",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "ThreadedStud", "amount": 2}, {"item": "ShaftCoupling", "amount": 1}, {"item": "ControlRelay", "amount": 1}],
+      "output": {"item": "CargoLatch", "amount": 2}
+    },
+    {
+      "id": "MakeAvionicsRack", "name": "Baie avionique",
+      "machine": "Hangar", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "FlightComputer", "amount": 1}, {"item": "InertialUnit", "amount": 1}, {"item": "CableHarness", "amount": 2}],
+      "output": {"item": "AvionicsRack", "amount": 1}
+    },
+    {
+      "id": "MakeRocketBus", "name": "Châssis de fusée minière",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "SandwichPanel", "amount": 3}, {"item": "GantryFrame", "amount": 1}, {"item": "LandingStrut", "amount": 3}],
+      "output": {"item": "RocketBus", "amount": 1}
+    },
+    {
+      "id": "MakeDrivePod", "name": "Groupe de propulsion électrique",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "PowerConverter", "amount": 1}, {"item": "ElectricMotor", "amount": 1}, {"item": "ThermalController", "amount": 1}],
+      "output": {"item": "DrivePod", "amount": 1}
+    },
+    {
+      "id": "MakeReusableRocket", "name": "Fusée minière réutilisable",
+      "machine": "Hangar", "duration_ticks": 560, "origin": "extension",
+      "inputs": [{"item": "RocketBus", "amount": 1}, {"item": "AvionicsRack", "amount": 1}, {"item": "DrivePod", "amount": 1}],
+      "output": {"item": "ReusableRocket", "amount": 1}
+    },
+    {
+      "id": "MakeShortHold", "name": "Soute de proximité",
+      "machine": "Hangar", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SandwichPanel", "amount": 2}, {"item": "CargoLatch", "amount": 2}, {"item": "StrainStrap", "amount": 2}],
+      "output": {"item": "ShortHold", "amount": 1}
+    },
+    {
+      "id": "MakeShortTank", "name": "Réservoir de proximité",
+      "machine": "Hangar", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelVessel", "amount": 1}, {"item": "ServiceManifold", "amount": 1}, {"item": "SealRing", "amount": 4}],
+      "output": {"item": "ShortTank", "amount": 1}
+    },
+    {
+      "id": "MakeSurfaceDrill", "name": "Foreuse de surface",
+      "machine": "Hangar", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 3}, {"item": "MainShaft", "amount": 1}, {"item": "ElectricMotor", "amount": 1}],
+      "output": {"item": "SurfaceDrill", "amount": 1}
+    },
+    {
+      "id": "MakeLaunchTable", "name": "Table de lancement",
+      "machine": "Hangar", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "GantryFrame", "amount": 2}, {"item": "ServiceHoist", "amount": 2}, {"item": "ServiceManifold", "amount": 1}],
+      "output": {"item": "LaunchTable", "amount": 1}
+    },
+    {
+      "id": "MakeGatePlinth", "name": "Socle du Stargate",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "GantryFrame", "amount": 2}, {"item": "Firebrick", "amount": 6}, {"item": "EarthingBar", "amount": 4}],
+      "output": {"item": "GatePlinth", "amount": 1}
+    },
+    {
+      "id": "MakeDriveFluid", "name": "Fluide de propulsion ionique",
+      "machine": "ProcessPlant", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "DryNitrogen", "amount": 10}, {"item": "PowerCell", "amount": 1}],
+      "output": {"item": "DriveFluid", "amount": 16}
+    },
+    {
+      "id": "MakeRutileSand", "name": "Sable de rutile calibré",
+      "machine": "Crusher", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "Rutile", "amount": 4}],
+      "output": {"item": "RutileSand", "amount": 4}
+    },
+    {
+      "id": "MakeTitaniumOxide", "name": "Oxyde de titane purifié",
+      "machine": "ProcessPlant", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "RutileSand", "amount": 4}, {"item": "SaltBath", "amount": 3}],
+      "output": {"item": "TitaniumOxide", "amount": 3}
+    },
+    {
+      "id": "MakeTitaniumSponge", "name": "Éponge de titane",
+      "machine": "VacuumFurnace", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "TitaniumFeed", "amount": 4}, {"item": "MagnesiumMetal", "amount": 2}],
+      "output": {"item": "TitaniumSponge", "amount": 3}
+    },
+    {
+      "id": "MakeOrbitalTitanium", "name": "Alliage de titane orbital",
+      "machine": "VacuumFurnace", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "TitaniumSponge", "amount": 4}, {"item": "AluminumIngot", "amount": 1}],
+      "output": {"item": "OrbitalTitanium", "amount": 4}
+    },
+    {
+      "id": "MakeChlorideFeed", "name": "Réactif chloruré de procédé",
+      "machine": "ElectrolysisCell", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "Brine", "amount": 8}],
+      "output": {"item": "ChlorideFeed", "amount": 5}
+    },
+    {
+      "id": "MakeTitaniumFeed", "name": "Charge chlorurée de titane",
+      "machine": "ProcessPlant", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "TitaniumOxide", "amount": 3}, {"item": "ChlorideFeed", "amount": 4}, {"item": "Carbon", "amount": 1}],
+      "output": {"item": "TitaniumFeed", "amount": 4}
+    },
+    {
+      "id": "MakeTitaniumSheet", "name": "Tôle de titane",
+      "machine": "Mill", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "OrbitalTitanium", "amount": 2}],
+      "output": {"item": "TitaniumSheet", "amount": 3}
+    },
+    {
+      "id": "MakeTitaniumRod", "name": "Barre de titane",
+      "machine": "Mill", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "OrbitalTitanium", "amount": 2}],
+      "output": {"item": "TitaniumRod", "amount": 3}
+    },
+    {
+      "id": "MakeTitaniumBeam", "name": "Longeron en titane",
+      "machine": "Press", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 3}],
+      "output": {"item": "TitaniumBeam", "amount": 2}
+    },
+    {
+      "id": "MakeSpringDisc", "name": "Rondelle ressort",
+      "machine": "Press", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 2}],
+      "output": {"item": "SpringDisc", "amount": 4}
+    },
+    {
+      "id": "MakeLinerPlate", "name": "Plaque d’usure",
+      "machine": "Press", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 2}, {"item": "CeramicSubstrate", "amount": 1}],
+      "output": {"item": "LinerPlate", "amount": 2}
+    },
+    {
+      "id": "MakeTitaniumSpindle", "name": "Broche en titane",
+      "machine": "Lathe", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "TitaniumRod", "amount": 2}, {"item": "Emulsion", "amount": 3}],
+      "output": {"item": "TitaniumSpindle", "amount": 1}
+    },
+    {
+      "id": "MakeQuickCoupler", "name": "Raccord de ravitaillement rapide",
+      "machine": "Lathe", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "TitaniumRod", "amount": 2}, {"item": "SealRing", "amount": 4}],
+      "output": {"item": "QuickCoupler", "amount": 2}
+    },
+    {
+      "id": "MakeDockPin", "name": "Pion de centrage de quai",
+      "machine": "Lathe", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "TitaniumRod", "amount": 2}],
+      "output": {"item": "DockPin", "amount": 3}
+    },
+    {
+      "id": "MakeShockMount", "name": "Support antivibratoire",
+      "machine": "Assembler", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "SpringDisc", "amount": 4}, {"item": "SealDiaphragm", "amount": 1}, {"item": "SteelChannel", "amount": 1}],
+      "output": {"item": "ShockMount", "amount": 2}
+    },
+    {
+      "id": "MakeDockingCollar", "name": "Collier d’amarrage",
+      "machine": "Assembler", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "Flange", "amount": 2}, {"item": "DockPin", "amount": 3}, {"item": "ShockMount", "amount": 1}],
+      "output": {"item": "DockingCollar", "amount": 1}
+    },
+    {
+      "id": "MakeTurnaroundPump", "name": "Pompe de ravitaillement",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "QuickCoupler", "amount": 2}, {"item": "DosingPump", "amount": 1}, {"item": "ThermalProbe", "amount": 1}],
+      "output": {"item": "TurnaroundPump", "amount": 1}
+    },
+    {
+      "id": "MakeCargoRoller", "name": "Rouleau de déchargement",
+      "machine": "Assembler", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PipeSection", "amount": 2}, {"item": "BallBearing", "amount": 4}],
+      "output": {"item": "CargoRoller", "amount": 3}
+    },
+    {
+      "id": "MakeLoadCell", "name": "Cellule de pesée",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 1}, {"item": "SpringDisc", "amount": 2}, {"item": "AluminumSheet", "amount": 1}],
+      "output": {"item": "LoadCell", "amount": 2}
+    },
+    {
+      "id": "MakeReturnCradle", "name": "Berceau de réception",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "CargoRoller", "amount": 3}, {"item": "TitaniumBeam", "amount": 2}, {"item": "LoadCell", "amount": 2}],
+      "output": {"item": "ReturnCradle", "amount": 1}
+    },
+    {
+      "id": "MakeDockController", "name": "Automate de quai",
+      "machine": "Bench", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "ControlBoard", "amount": 2}, {"item": "LoadCell", "amount": 1}, {"item": "CableHarness", "amount": 1}],
+      "output": {"item": "DockController", "amount": 1}
+    },
+    {
+      "id": "MakeRotationKit", "name": "Automate et servitudes de rotation",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "DockController", "amount": 1}, {"item": "ReturnCradle", "amount": 1}, {"item": "TurnaroundPump", "amount": 1}],
+      "output": {"item": "RotationKit", "amount": 1}
+    },
+    {
+      "id": "MakePressureShell", "name": "Demi-coque de réservoir",
+      "machine": "Press", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 3}],
+      "output": {"item": "PressureShell", "amount": 2}
+    },
+    {
+      "id": "MakeRadiatorLeaf", "name": "Panneau radiateur",
+      "machine": "Press", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "FinPack", "amount": 2}, {"item": "AluminumSheet", "amount": 2}],
+      "output": {"item": "RadiatorLeaf", "amount": 2}
+    },
+    {
+      "id": "MakeCargoRib", "name": "Nervure de soute",
+      "machine": "Press", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "TitaniumBeam", "amount": 2}],
+      "output": {"item": "CargoRib", "amount": 3}
+    },
+    {
+      "id": "MakeInsulationPanel", "name": "Panneau isolant sous vide",
+      "machine": "Autoclave", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "GlassCloth", "amount": 3}, {"item": "ThermalBlanket", "amount": 2}, {"item": "AluminumFoil", "amount": 3}],
+      "output": {"item": "InsulationPanel", "amount": 2}
+    },
+    {
+      "id": "MakeFlexHose", "name": "Flexible de transfert",
+      "machine": "Autoclave", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "InsulatingTube", "amount": 2}, {"item": "BraidedCable", "amount": 2}, {"item": "Elastomer", "amount": 1}],
+      "output": {"item": "FlexHose", "amount": 2}
+    },
+    {
+      "id": "MakeAluminumFoil", "name": "Feuille mince d’aluminium",
+      "machine": "Mill", "duration_ticks": 120, "origin": "extension",
+      "inputs": [{"item": "AluminumSheet", "amount": 2}],
+      "output": {"item": "AluminumFoil", "amount": 6}
+    },
+    {
+      "id": "MakeVacuumJacket", "name": "Double paroi sous vide",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PressureShell", "amount": 2}, {"item": "Bellows", "amount": 2}, {"item": "InsulationPanel", "amount": 1}],
+      "output": {"item": "VacuumJacket", "amount": 1}
+    },
+    {
+      "id": "MakeFeedCoupling", "name": "Coupleur d’alimentation",
+      "machine": "Assembler", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "QuickCoupler", "amount": 2}, {"item": "FlexHose", "amount": 1}, {"item": "ShutoffValve", "amount": 1}],
+      "output": {"item": "FeedCoupling", "amount": 1}
+    },
+    {
+      "id": "MakeThermalLoop", "name": "Boucle thermique",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "RadiatorLeaf", "amount": 2}, {"item": "CooledSleeve", "amount": 1}, {"item": "DosingPump", "amount": 1}],
+      "output": {"item": "ThermalLoop", "amount": 1}
+    },
+    {
+      "id": "MakeHatchDrive", "name": "Motorisation de trappe",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "ElectricMotor", "amount": 1}, {"item": "PrecisionScrew", "amount": 1}, {"item": "CargoLatch", "amount": 2}],
+      "output": {"item": "HatchDrive", "amount": 1}
+    },
+    {
+      "id": "MakeCargoCassette", "name": "Cassette de fret",
+      "machine": "Assembler", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "CargoRib", "amount": 2}, {"item": "LinerPlate", "amount": 2}, {"item": "CargoRoller", "amount": 2}],
+      "output": {"item": "CargoCassette", "amount": 1}
+    },
+    {
+      "id": "MakeStarTracker", "name": "Viseur stellaire",
+      "machine": "Bench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 2}, {"item": "OpticalBench", "amount": 1}, {"item": "FlightComputer", "amount": 1}],
+      "output": {"item": "StarTracker", "amount": 1}
+    },
+    {
+      "id": "MakeRouteMemory", "name": "Mémoire de navigation",
+      "machine": "Bench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "LogicPackage", "amount": 3}, {"item": "ChipCarrier", "amount": 2}, {"item": "QuantumProcessor", "amount": 1}],
+      "output": {"item": "RouteMemory", "amount": 1}
+    },
+    {
+      "id": "MakeNavigationBench", "name": "Centrale de navigation",
+      "machine": "Bench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "StarTracker", "amount": 1}, {"item": "RouteMemory", "amount": 1}, {"item": "InertialUnit", "amount": 1}],
+      "output": {"item": "NavigationBench", "amount": 1}
+    },
+    {
+      "id": "MakeBulkHold", "name": "Soute de fret renforcée",
+      "machine": "Hangar", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "CargoCassette", "amount": 2}, {"item": "HatchDrive", "amount": 1}, {"item": "ShockMount", "amount": 2}],
+      "output": {"item": "BulkHold", "amount": 1}
+    },
+    {
+      "id": "MakeExtendedTank", "name": "Réservoir longue portée",
+      "machine": "Hangar", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "VacuumJacket", "amount": 2}, {"item": "FeedCoupling", "amount": 1}, {"item": "ServiceManifold", "amount": 1}],
+      "output": {"item": "ExtendedTank", "amount": 1}
+    },
+    {
+      "id": "MakeServiceSpine", "name": "Ossature de servitude",
+      "machine": "Hangar", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "TitaniumBeam", "amount": 3}, {"item": "CableHarness", "amount": 2}, {"item": "ThermalLoop", "amount": 1}],
+      "output": {"item": "ServiceSpine", "amount": 1}
+    },
+    {
+      "id": "BatchSealRings", "name": "Découpe de joints en série",
+      "machine": "Press", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "Elastomer", "amount": 4}, {"item": "GasketBlank", "amount": 2}],
+      "output": {"item": "SealRing", "amount": 10}
+    },
+    {
+      "id": "MakeCermetBlank", "name": "Ébauche de cermet",
+      "machine": "Foundry", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "TitaniumOxide", "amount": 2}, {"item": "Alumina", "amount": 2}, {"item": "BearingBronze", "amount": 1}],
+      "output": {"item": "CermetBlank", "amount": 3}
+    },
+    {
+      "id": "MakeCuttingPellet", "name": "Pastille de coupe frittée",
+      "machine": "VacuumFurnace", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "CermetBlank", "amount": 3}, {"item": "GraphitePowder", "amount": 1}],
+      "output": {"item": "CuttingPellet", "amount": 4}
+    },
+    {
+      "id": "MakeCutterSeat", "name": "Siège de pastille",
+      "machine": "Press", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 2}, {"item": "SteelFoil", "amount": 1}],
+      "output": {"item": "CutterSeat", "amount": 3}
+    },
+    {
+      "id": "MakeCutterWheel", "name": "Molette de forage",
+      "machine": "Lathe", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "CuttingPellet", "amount": 4}, {"item": "CutterSeat", "amount": 3}, {"item": "TitaniumSpindle", "amount": 1}],
+      "output": {"item": "CutterWheel", "amount": 1}
+    },
+    {
+      "id": "MakeCoreBarrel", "name": "Tube carottier",
+      "machine": "Lathe", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "TitaniumRod", "amount": 3}, {"item": "PipeSection", "amount": 2}, {"item": "Emulsion", "amount": 2}],
+      "output": {"item": "CoreBarrel", "amount": 1}
+    },
+    {
+      "id": "MakeCoreChuck", "name": "Mandrin de carottage",
+      "machine": "Lathe", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "CoreBarrel", "amount": 1}, {"item": "BronzeBushing", "amount": 2}, {"item": "BearingRace", "amount": 2}],
+      "output": {"item": "CoreChuck", "amount": 1}
+    },
+    {
+      "id": "MakeReductionGear", "name": "Roue de réducteur",
+      "machine": "Lathe", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 3}, {"item": "CuttingOilCartridge", "amount": 1}],
+      "output": {"item": "ReductionGear", "amount": 2}
+    },
+    {
+      "id": "MakePlanetaryGearbox", "name": "Réducteur épicycloïdal",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ReductionGear", "amount": 3}, {"item": "BearingRace", "amount": 1}, {"item": "BallBearing", "amount": 2}],
+      "output": {"item": "PlanetaryGearbox", "amount": 1}
+    },
+    {
+      "id": "MakeTorqueLimiter", "name": "Limiteur de couple",
+      "machine": "Assembler", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "SpringDisc", "amount": 4}, {"item": "ShaftCoupling", "amount": 1}, {"item": "ControlRelay", "amount": 1}],
+      "output": {"item": "TorqueLimiter", "amount": 1}
+    },
+    {
+      "id": "MakeDeepDrillDrive", "name": "Entraînement de forage profond",
+      "machine": "Assembler", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PlanetaryGearbox", "amount": 1}, {"item": "TorqueLimiter", "amount": 1}, {"item": "ElectricMotor", "amount": 1}],
+      "output": {"item": "DeepDrillDrive", "amount": 1}
+    },
+    {
+      "id": "MakeVibrationPickup", "name": "Capteur de vibration",
+      "machine": "Assembler", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 1}, {"item": "LeafSpring", "amount": 1}, {"item": "ControlBoard", "amount": 1}],
+      "output": {"item": "VibrationPickup", "amount": 1}
+    },
+    {
+      "id": "MakeCoringHead", "name": "Tête de carottage à faible vibration",
+      "machine": "Bench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "CoreChuck", "amount": 1}, {"item": "VibrationPickup", "amount": 1}, {"item": "TrimActuator", "amount": 1}],
+      "output": {"item": "CoringHead", "amount": 1}
+    },
+    {
+      "id": "MakeHardRockDrill", "name": "Foreuse de roche dure",
+      "machine": "Hangar", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "CutterWheel", "amount": 2}, {"item": "DeepDrillDrive", "amount": 1}, {"item": "ShockMount", "amount": 1}],
+      "output": {"item": "HardRockDrill", "amount": 1}
+    },
+    {
+      "id": "MakeCrystalDrill", "name": "Carottier pour géodes",
+      "machine": "Hangar", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "CoringHead", "amount": 1}, {"item": "CoreBarrel", "amount": 1}, {"item": "DeepDrillDrive", "amount": 1}],
+      "output": {"item": "CrystalDrill", "amount": 1}
+    },
+    {
+      "id": "PrecisionGears", "name": "Taillage d’engrenages sur barreau",
+      "machine": "Lathe", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SteelBar", "amount": 4}, {"item": "Emulsion", "amount": 3}],
+      "output": {"item": "ReductionGear", "amount": 3}
+    },
+    {
+      "id": "MakeRangeKit", "name": "Extension de plateforme longue portée",
+      "machine": "Hangar", "duration_ticks": 440, "origin": "extension",
+      "inputs": [{"item": "NavigationBench", "amount": 1}, {"item": "ServiceSpine", "amount": 1}, {"item": "DockingCollar", "amount": 2}],
+      "output": {"item": "RangeKit", "amount": 1}
+    },
+    {
+      "id": "MakeLongRangeBus", "name": "Module de navigation longue portée",
+      "machine": "Hangar", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "NavigationBench", "amount": 1}, {"item": "ThermalLoop", "amount": 1}, {"item": "PowerConverter", "amount": 1}],
+      "output": {"item": "LongRangeBus", "amount": 1}
+    },
+    {
+      "id": "MakePyrochloreGrit", "name": "Granulé de pyrochlore",
+      "machine": "Crusher", "duration_ticks": 140, "origin": "extension",
+      "inputs": [{"item": "Pyrochlore", "amount": 4}],
+      "output": {"item": "PyrochloreGrit", "amount": 4}
+    },
+    {
+      "id": "MakeNiobiumOxide", "name": "Oxyde de niobium purifié",
+      "machine": "ProcessPlant", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "PyrochloreGrit", "amount": 4}, {"item": "SaltBath", "amount": 4}],
+      "output": {"item": "NiobiumOxide", "amount": 3}
+    },
+    {
+      "id": "MakeNiobiumBillet", "name": "Billette de niobium",
+      "machine": "VacuumFurnace", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "NiobiumOxide", "amount": 3}, {"item": "AluminumIngot", "amount": 2}],
+      "output": {"item": "NiobiumBillet", "amount": 3}
+    },
+    {
+      "id": "MakeNiobiumRibbon", "name": "Ruban de niobium",
+      "machine": "Mill", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "NiobiumBillet", "amount": 2}],
+      "output": {"item": "NiobiumRibbon", "amount": 4}
+    },
+    {
+      "id": "MakeNiobiumWire", "name": "Fil de niobium",
+      "machine": "Mill", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "NiobiumBillet", "amount": 2}],
+      "output": {"item": "NiobiumWire", "amount": 6}
+    },
+    {
+      "id": "MakeTinCoreWire", "name": "Fil à âme d’étain",
+      "machine": "Winder", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "NiobiumWire", "amount": 4}, {"item": "TinIngot", "amount": 1}, {"item": "CopperFoil", "amount": 2}],
+      "output": {"item": "TinCoreWire", "amount": 4}
+    },
+    {
+      "id": "MakeTwistedStrand", "name": "Toron multifilamentaire",
+      "machine": "Winder", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "TinCoreWire", "amount": 4}, {"item": "CopperWire", "amount": 2}],
+      "output": {"item": "TwistedStrand", "amount": 3}
+    },
+    {
+      "id": "MakeSuperStrand", "name": "Toron supraconducteur réagi",
+      "machine": "VacuumFurnace", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "TwistedStrand", "amount": 3}],
+      "output": {"item": "SuperStrand", "amount": 3}
+    },
+    {
+      "id": "MakeHeliumGas", "name": "Hélium purifié",
+      "machine": "Refinery", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "WellGas", "amount": 14}],
+      "output": {"item": "HeliumGas", "amount": 10}
+    },
+    {
+      "id": "MakeLiquidHelium", "name": "Hélium liquide",
+      "machine": "ColdBench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "HeliumGas", "amount": 12}],
+      "output": {"item": "LiquidHelium", "amount": 6}
+    },
+    {
+      "id": "MakeColdFinger", "name": "Doigt froid",
+      "machine": "ColdBench", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 3}, {"item": "NiobiumRibbon", "amount": 2}],
+      "output": {"item": "ColdFinger", "amount": 1}
+    },
+    {
+      "id": "MakeCryoSeal", "name": "Joint cryogénique",
+      "machine": "ColdBench", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "GasketBlank", "amount": 2}, {"item": "NiobiumRibbon", "amount": 2}],
+      "output": {"item": "CryoSeal", "amount": 2}
+    },
+    {
+      "id": "MakeCryoLine", "name": "Ligne de transfert cryogénique",
+      "machine": "ColdBench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "VacuumJacket", "amount": 1}, {"item": "CryoSeal", "amount": 2}, {"item": "ColdFinger", "amount": 1}],
+      "output": {"item": "CryoLine", "amount": 2}
+    },
+    {
+      "id": "MakeThermalAnchor", "name": "Ancrage thermique",
+      "machine": "ColdBench", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "ColdFinger", "amount": 2}, {"item": "CopperFoil", "amount": 3}],
+      "output": {"item": "ThermalAnchor", "amount": 2}
+    },
+    {
+      "id": "MakeCurrentLead", "name": "Amenée de courant",
+      "machine": "ColdBench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SuperStrand", "amount": 2}, {"item": "ThermalAnchor", "amount": 2}, {"item": "BraidedCable", "amount": 1}],
+      "output": {"item": "CurrentLead", "amount": 2}
+    },
+    {
+      "id": "MakeColdBobbin", "name": "Mandrin cryogénique",
+      "machine": "ColdBench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "StonewareRing", "amount": 2}, {"item": "TitaniumBeam", "amount": 1}, {"item": "NiobiumRibbon", "amount": 2}],
+      "output": {"item": "ColdBobbin", "amount": 1}
+    },
+    {
+      "id": "MakeDipoleCoil", "name": "Bobine dipolaire",
+      "machine": "VacuumFurnace", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "DipoleWinding", "amount": 1}],
+      "output": {"item": "DipoleCoil", "amount": 1}
+    },
+    {
+      "id": "MakeFieldYoke", "name": "Culasse magnétique feuilletée",
+      "machine": "ColdBench", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "IronStrip", "amount": 4}, {"item": "ShimPack", "amount": 2}],
+      "output": {"item": "FieldYoke", "amount": 1}
+    },
+    {
+      "id": "MakeVectorMagnet", "name": "Aimant de déviation",
+      "machine": "ColdBench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "DipoleCoil", "amount": 2}, {"item": "FieldYoke", "amount": 1}, {"item": "CurrentLead", "amount": 2}],
+      "output": {"item": "VectorMagnet", "amount": 1}
+    },
+    {
+      "id": "MakeCryostat", "name": "Cryostat de maintien",
+      "machine": "ColdBench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "VacuumJacket", "amount": 1}, {"item": "CryoLine", "amount": 2}, {"item": "ThermalAnchor", "amount": 2}],
+      "output": {"item": "Cryostat", "amount": 1}
+    },
+    {
+      "id": "MakeFluxSensor", "name": "Capteur de flux",
+      "machine": "ColdBench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "NiobiumRibbon", "amount": 2}, {"item": "SensorPackage", "amount": 1}, {"item": "LiquidHelium", "amount": 2}],
+      "output": {"item": "FluxSensor", "amount": 1}
+    },
+    {
+      "id": "MakePersistentSwitch", "name": "Commutateur supraconducteur",
+      "machine": "ColdBench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "SuperStrand", "amount": 2}, {"item": "HeaterJacket", "amount": 1}, {"item": "CryoSeal", "amount": 1}],
+      "output": {"item": "PersistentSwitch", "amount": 1}
+    },
+    {
+      "id": "MakeFieldCartridge", "name": "Cartouche de champ froid",
+      "machine": "ColdBench", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "VectorMagnet", "amount": 1}, {"item": "Cryostat", "amount": 1}, {"item": "PersistentSwitch", "amount": 1}],
+      "output": {"item": "FieldCartridge", "amount": 1}
+    },
+    {
+      "id": "MakeSectorSpar", "name": "Nervure de secteur",
+      "machine": "Lathe", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "TitaniumBeam", "amount": 2}, {"item": "NiobiumBillet", "amount": 1}, {"item": "Emulsion", "amount": 3}],
+      "output": {"item": "SectorSpar", "amount": 1}
+    },
+    {
+      "id": "MakeDipoleWinding", "name": "Ébauche bobinée dipolaire",
+      "machine": "Winder", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "TwistedStrand", "amount": 4}, {"item": "ColdBobbin", "amount": 1}, {"item": "GlassFilament", "amount": 2}],
+      "output": {"item": "DipoleWinding", "amount": 1}
+    },
+    {
+      "id": "MakeOrientedBlank", "name": "Ébauche cristalline clivée",
+      "machine": "Crusher", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "PrismCrystal", "amount": 4}],
+      "output": {"item": "OrientedBlank", "amount": 3}
+    },
+    {
+      "id": "MakeAnnealedBlank", "name": "Ébauche cristalline recuite",
+      "machine": "OpticsLab", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "OrientedBlank", "amount": 3}, {"item": "DryNitrogen", "amount": 4}],
+      "output": {"item": "AnnealedBlank", "amount": 3}
+    },
+    {
+      "id": "MakePrismPlate", "name": "Lame prismatique",
+      "machine": "OpticsLab", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "AnnealedBlank", "amount": 3}, {"item": "LappingSlurry", "amount": 4}],
+      "output": {"item": "PrismPlate", "amount": 3}
+    },
+    {
+      "id": "MakePrismRod", "name": "Barreau optique",
+      "machine": "OpticsLab", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "AnnealedBlank", "amount": 2}, {"item": "LappingSlurry", "amount": 3}],
+      "output": {"item": "PrismRod", "amount": 2}
+    },
+    {
+      "id": "MakePolishedPrism", "name": "Prisme poli",
+      "machine": "OpticsLab", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PrismPlate", "amount": 2}, {"item": "PureWater", "amount": 4}],
+      "output": {"item": "PolishedPrism", "amount": 2}
+    },
+    {
+      "id": "MakeWaveguide", "name": "Guide d’onde optique",
+      "machine": "OpticsLab", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PrismRod", "amount": 2}, {"item": "GlassFilament", "amount": 3}],
+      "output": {"item": "Waveguide", "amount": 2}
+    },
+    {
+      "id": "MakeSplitterCube", "name": "Cube séparateur optique",
+      "machine": "OpticsLab", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "PolishedPrism", "amount": 2}, {"item": "ClearGlass", "amount": 1}],
+      "output": {"item": "SplitterCube", "amount": 1}
+    },
+    {
+      "id": "MakeCollimator", "name": "Collimateur à doublet",
+      "machine": "OpticsLab", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PrismPlate", "amount": 2}, {"item": "OpticalFlat", "amount": 1}, {"item": "SteelFoil", "amount": 1}],
+      "output": {"item": "Collimator", "amount": 1}
+    },
+    {
+      "id": "MakeReferenceEtalon", "name": "Étalon spectral",
+      "machine": "OpticsLab", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "PolishedPrism", "amount": 2}, {"item": "DatumBlock", "amount": 1}],
+      "output": {"item": "ReferenceEtalon", "amount": 1}
+    },
+    {
+      "id": "MakeNarrowFilter", "name": "Filtre à bande étroite",
+      "machine": "OpticsLab", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PrismPlate", "amount": 2}, {"item": "CopperFoil", "amount": 1}, {"item": "GoldBondWire", "amount": 1}],
+      "output": {"item": "NarrowFilter", "amount": 2}
+    },
+    {
+      "id": "MakeReferenceCavity", "name": "Cavité de référence",
+      "machine": "OpticsLab", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "ReferenceEtalon", "amount": 2}, {"item": "VacuumChamber", "amount": 1}],
+      "output": {"item": "ReferenceCavity", "amount": 1}
+    },
+    {
+      "id": "MakeFibreCoupler", "name": "Coupleur à fibre",
+      "machine": "OpticsLab", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "Waveguide", "amount": 1}, {"item": "BronzeBushing", "amount": 2}],
+      "output": {"item": "FibreCoupler", "amount": 2}
+    },
+    {
+      "id": "MakeDetectorHead", "name": "Tête de détection",
+      "machine": "Bench", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 2}, {"item": "NarrowFilter", "amount": 1}, {"item": "Collimator", "amount": 1}],
+      "output": {"item": "DetectorHead", "amount": 1}
+    },
+    {
+      "id": "MakeOpticalDelay", "name": "Ligne à retard optique",
+      "machine": "Bench", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "Waveguide", "amount": 3}, {"item": "TrimActuator", "amount": 1}],
+      "output": {"item": "OpticalDelay", "amount": 1}
+    },
+    {
+      "id": "MakeSpectralReference", "name": "Référence spectrale",
+      "machine": "Bench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "ReferenceCavity", "amount": 1}, {"item": "DetectorHead", "amount": 1}, {"item": "ControlBoard", "amount": 1}],
+      "output": {"item": "SpectralReference", "amount": 1}
+    },
+    {
+      "id": "MakeReferenceInterferometer", "name": "Interféromètre de référence",
+      "machine": "Bench", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "SplitterCube", "amount": 1}, {"item": "OpticalDelay", "amount": 1}, {"item": "SpectralReference", "amount": 1}],
+      "output": {"item": "ReferenceInterferometer", "amount": 1}
+    },
+    {
+      "id": "MakeBeamSteerer", "name": "Miroir orientable asservi",
+      "machine": "Bench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "PolishedPrism", "amount": 1}, {"item": "TrimActuator", "amount": 1}, {"item": "DetectorHead", "amount": 1}],
+      "output": {"item": "BeamSteerer", "amount": 1}
+    },
+    {
+      "id": "MakeDataFibreLink", "name": "Liaison de données optique",
+      "machine": "Bench", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "FibreCoupler", "amount": 2}, {"item": "Waveguide", "amount": 1}, {"item": "ControlBoard", "amount": 1}],
+      "output": {"item": "DataFibreLink", "amount": 1}
+    },
+    {
+      "id": "OpticalGradeFilter", "name": "Filtre par dépôt sous vide",
+      "machine": "Cleanroom", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PolishedPrism", "amount": 1}, {"item": "GoldBondWire", "amount": 2}, {"item": "DryNitrogen", "amount": 4}],
+      "output": {"item": "NarrowFilter", "amount": 3}
+    },
+    {
+      "id": "MakeGradientMap", "name": "Carte de gradient étalonnée",
+      "machine": "Bench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "FluxSensor", "amount": 2}, {"item": "SpectralReference", "amount": 1}, {"item": "RouteMemory", "amount": 1}],
+      "output": {"item": "GradientMap", "amount": 1}
+    },
+    {
+      "id": "MakePhaseCompass", "name": "Compas de phase",
+      "machine": "Bench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "ReferenceInterferometer", "amount": 1}, {"item": "GradientMap", "amount": 1}, {"item": "InertialUnit", "amount": 1}],
+      "output": {"item": "PhaseCompass", "amount": 1}
+    },
+    {
+      "id": "MakeResonancePickup", "name": "Sonde de résonance",
+      "machine": "ColdBench", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "FluxSensor", "amount": 2}, {"item": "ColdFinger", "amount": 1}, {"item": "DetectorHead", "amount": 1}],
+      "output": {"item": "ResonancePickup", "amount": 1}
+    },
+    {
+      "id": "MakeAbyssDrill", "name": "Foreuse à suivi de résonance",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "HardRockDrill", "amount": 1}, {"item": "ResonancePickup", "amount": 1}, {"item": "PhaseCompass", "amount": 1}],
+      "output": {"item": "AbyssDrill", "amount": 1}
+    },
+    {
+      "id": "MakeDeepSpaceBus", "name": "Module de navigation subspatiale",
+      "machine": "Hangar", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "LongRangeBus", "amount": 1}, {"item": "PhaseCompass", "amount": 1}, {"item": "FieldCartridge", "amount": 1}],
+      "output": {"item": "DeepSpaceBus", "amount": 1}
+    },
+    {
+      "id": "MakeDeepTank", "name": "Réservoir isolé de grande autonomie",
+      "machine": "Hangar", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "ExtendedTank", "amount": 1}, {"item": "Cryostat", "amount": 1}, {"item": "FeedCoupling", "amount": 2}],
+      "output": {"item": "DeepTank", "amount": 1}
+    },
+    {
+      "id": "MakeResonantGrains", "name": "Grains de minerai résonant",
+      "machine": "Crusher", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "ResonantOre", "amount": 4}],
+      "output": {"item": "ResonantGrains", "amount": 4}
+    },
+    {
+      "id": "MakeSortedGrains", "name": "Grains à fréquence accordée",
+      "machine": "Resonator", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ResonantGrains", "amount": 4}, {"item": "SpectralInk", "amount": 2}],
+      "output": {"item": "SortedGrains", "amount": 3}
+    },
+    {
+      "id": "MakeResonantSeed", "name": "Germe résonant",
+      "machine": "Resonator", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "SortedGrains", "amount": 2}, {"item": "PrismRod", "amount": 1}],
+      "output": {"item": "ResonantSeed", "amount": 2}
+    },
+    {
+      "id": "MakeResonantBoule", "name": "Monocristal résonant",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "SortedGrains", "amount": 4}, {"item": "ResonantSeed", "amount": 1}],
+      "output": {"item": "ResonantBoule", "amount": 1}
+    },
+    {
+      "id": "MakeResonanceTile", "name": "Tuile résonante",
+      "machine": "Resonator", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "ResonantBoule", "amount": 1}, {"item": "LappingSlurry", "amount": 3}],
+      "output": {"item": "ResonanceTile", "amount": 4}
+    },
+    {
+      "id": "MakePhaseLens", "name": "Lentille de phase",
+      "machine": "Resonator", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "ResonanceTile", "amount": 2}, {"item": "PolishedPrism", "amount": 2}],
+      "output": {"item": "PhaseLens", "amount": 2}
+    },
+    {
+      "id": "MakePhaseGrating", "name": "Réseau de phase",
+      "machine": "Resonator", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "ResonanceTile", "amount": 2}, {"item": "Waveguide", "amount": 2}],
+      "output": {"item": "PhaseGrating", "amount": 1}
+    },
+    {
+      "id": "MakeResonanceBridge", "name": "Pont de résonance",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "PhaseGrating", "amount": 1}, {"item": "ResonancePickup", "amount": 1}, {"item": "DataFibreLink", "amount": 1}],
+      "output": {"item": "ResonanceBridge", "amount": 1}
+    },
+    {
+      "id": "MakePhaseAnchor", "name": "Ancre de phase",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "PhaseLens", "amount": 2}, {"item": "SectorSpar", "amount": 1}, {"item": "ThermalAnchor", "amount": 2}],
+      "output": {"item": "PhaseAnchor", "amount": 1}
+    },
+    {
+      "id": "MakeVortexProbe", "name": "Sonde de vortex",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "ResonanceBridge", "amount": 1}, {"item": "GradientMap", "amount": 1}, {"item": "DetectorHead", "amount": 1}],
+      "output": {"item": "VortexProbe", "amount": 1}
+    },
+    {
+      "id": "MakeSpectralInk", "name": "Encre de marquage spectral",
+      "machine": "ProcessPlant", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "GraphiteDispersion", "amount": 4}, {"item": "PrismPlate", "amount": 1}, {"item": "PureWater", "amount": 2}],
+      "output": {"item": "SpectralInk", "amount": 6}
+    },
+    {
+      "id": "MakeSplicePlate", "name": "Éclisse de jonction",
+      "machine": "Press", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 2}, {"item": "NiobiumRibbon", "amount": 1}],
+      "output": {"item": "SplicePlate", "amount": 3}
+    },
+    {
+      "id": "MakeArcSkin", "name": "Peau courbe d’anneau",
+      "machine": "Press", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 3}, {"item": "SteelFoil", "amount": 2}],
+      "output": {"item": "ArcSkin", "amount": 2}
+    },
+    {
+      "id": "MakeBusContact", "name": "Contact de barre collectrice",
+      "machine": "Press", "duration_ticks": 160, "origin": "extension",
+      "inputs": [{"item": "CopperStrip", "amount": 3}, {"item": "GoldPlate", "amount": 1}],
+      "output": {"item": "BusContact", "amount": 4}
+    },
+    {
+      "id": "MakeFieldBraid", "name": "Tresse de champ",
+      "machine": "Winder", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "NiobiumWire", "amount": 3}, {"item": "CopperWire", "amount": 4}, {"item": "GlassFilament", "amount": 3}],
+      "output": {"item": "FieldBraid", "amount": 2}
+    },
+    {
+      "id": "MakeExpansionJoint", "name": "Joint de dilatation",
+      "machine": "Assembler", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "Bellows", "amount": 2}, {"item": "SplicePlate", "amount": 2}, {"item": "CryoSeal", "amount": 1}],
+      "output": {"item": "ExpansionJoint", "amount": 1}
+    },
+    {
+      "id": "MakeSectorBusbar", "name": "Barre collectrice de secteur",
+      "machine": "Assembler", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "BusContact", "amount": 4}, {"item": "EarthingBar", "amount": 2}, {"item": "InsulatingTube", "amount": 1}],
+      "output": {"item": "SectorBusbar", "amount": 1}
+    },
+    {
+      "id": "MakeAlignmentFoot", "name": "Pied de mise à niveau",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "PrecisionScrew", "amount": 2}, {"item": "ShockMount", "amount": 1}, {"item": "DatumBlock", "amount": 1}],
+      "output": {"item": "AlignmentFoot", "amount": 1}
+    },
+    {
+      "id": "MakeAnchorChair", "name": "Selle d’ancrage",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "SectorSpar", "amount": 2}, {"item": "AlignmentFoot", "amount": 1}, {"item": "SplicePlate", "amount": 2}],
+      "output": {"item": "AnchorChair", "amount": 1}
+    },
+    {
+      "id": "MakeFiducialMark", "name": "Mire d’alignement optique",
+      "machine": "Bench", "duration_ticks": 220, "origin": "extension",
+      "inputs": [{"item": "ReferenceEtalon", "amount": 1}, {"item": "DatumBlock", "amount": 1}, {"item": "PrismPlate", "amount": 1}],
+      "output": {"item": "FiducialMark", "amount": 2}
+    },
+    {
+      "id": "MakeArcEncoder", "name": "Codeur angulaire",
+      "machine": "Bench", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "FiducialMark", "amount": 2}, {"item": "DetectorHead", "amount": 1}, {"item": "ControlBoard", "amount": 1}],
+      "output": {"item": "ArcEncoder", "amount": 1}
+    },
+    {
+      "id": "MakeLowerArc", "name": "Arc porteur inférieur",
+      "machine": "RingWorks", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "SectorSpar", "amount": 2}, {"item": "AnchorChair", "amount": 1}, {"item": "ArcSkin", "amount": 2}],
+      "output": {"item": "LowerArc", "amount": 1}
+    },
+    {
+      "id": "MakeSideArc", "name": "Arc latéral de guidage",
+      "machine": "RingWorks", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "SectorSpar", "amount": 2}, {"item": "ExpansionJoint", "amount": 1}, {"item": "ArcSkin", "amount": 2}],
+      "output": {"item": "SideArc", "amount": 1}
+    },
+    {
+      "id": "MakeKeystoneArc", "name": "Arc de fermeture",
+      "machine": "RingWorks", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "SectorSpar", "amount": 2}, {"item": "ArcEncoder", "amount": 1}, {"item": "SplicePlate", "amount": 3}],
+      "output": {"item": "KeystoneArc", "amount": 1}
+    },
+    {
+      "id": "MakeFieldRail", "name": "Rail de champ",
+      "machine": "RingWorks", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "FieldBraid", "amount": 3}, {"item": "CryoLine", "amount": 2}, {"item": "SectorBusbar", "amount": 1}],
+      "output": {"item": "FieldRail", "amount": 1}
+    },
+    {
+      "id": "MakeLightRail", "name": "Rail optique de secteur",
+      "machine": "RingWorks", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "Waveguide", "amount": 3}, {"item": "BeamSteerer", "amount": 1}, {"item": "DataFibreLink", "amount": 1}],
+      "output": {"item": "LightRail", "amount": 1}
+    },
+    {
+      "id": "MakeFootSegment", "name": "Segment d’assise",
+      "machine": "RingWorks", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "LowerArc", "amount": 1}, {"item": "FieldRail", "amount": 1}, {"item": "AlignmentFoot", "amount": 1}],
+      "output": {"item": "FootSegment", "amount": 1}
+    },
+    {
+      "id": "MakeFlankSegment", "name": "Segment latéral",
+      "machine": "RingWorks", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "SideArc", "amount": 1}, {"item": "FieldRail", "amount": 1}, {"item": "LightRail", "amount": 1}],
+      "output": {"item": "FlankSegment", "amount": 1}
+    },
+    {
+      "id": "MakeCrownSegment", "name": "Segment de couronne",
+      "machine": "RingWorks", "duration_ticks": 440, "origin": "extension",
+      "inputs": [{"item": "KeystoneArc", "amount": 1}, {"item": "LightRail", "amount": 1}, {"item": "ArcEncoder", "amount": 1}],
+      "output": {"item": "CrownSegment", "amount": 1}
+    },
+    {
+      "id": "PressSectorRibs", "name": "Nervures de secteur embouties",
+      "machine": "Press", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "TitaniumSheet", "amount": 3}, {"item": "NiobiumRibbon", "amount": 2}],
+      "output": {"item": "SectorSpar", "amount": 2}
+    },
+    {
+      "id": "MakeQuadrupoleCoil", "name": "Bobinage quadripolaire",
+      "machine": "VacuumFurnace", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "QuadrupoleWinding", "amount": 1}],
+      "output": {"item": "QuadrupoleCoil", "amount": 1}
+    },
+    {
+      "id": "MakeGradientModule", "name": "Module de gradient",
+      "machine": "ColdBench", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "QuadrupoleCoil", "amount": 2}, {"item": "PersistentSwitch", "amount": 1}, {"item": "FluxSensor", "amount": 1}],
+      "output": {"item": "GradientModule", "amount": 1}
+    },
+    {
+      "id": "MakeHeatIntercept", "name": "Écran thermique intermédiaire",
+      "machine": "ColdBench", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "ThermalAnchor", "amount": 2}, {"item": "InsulationPanel", "amount": 1}, {"item": "RadiatorLeaf", "amount": 1}],
+      "output": {"item": "HeatIntercept", "amount": 1}
+    },
+    {
+      "id": "MakeStabilizerCryostat", "name": "Cryostat de stabilisateur",
+      "machine": "ColdBench", "duration_ticks": 340, "origin": "extension",
+      "inputs": [{"item": "Cryostat", "amount": 1}, {"item": "HeatIntercept", "amount": 1}, {"item": "GradientModule", "amount": 1}],
+      "output": {"item": "StabilizerCryostat", "amount": 1}
+    },
+    {
+      "id": "MakePhaseWindow", "name": "Fenêtre de phase",
+      "machine": "OpticsLab", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "PhaseLens", "amount": 1}, {"item": "PrismPlate", "amount": 2}, {"item": "PureWater", "amount": 3}],
+      "output": {"item": "PhaseWindow", "amount": 1}
+    },
+    {
+      "id": "MakePhaseCombiner", "name": "Combineur de phase",
+      "machine": "OpticsLab", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "PhaseWindow", "amount": 2}, {"item": "SplitterCube", "amount": 1}, {"item": "FibreCoupler", "amount": 2}],
+      "output": {"item": "PhaseCombiner", "amount": 1}
+    },
+    {
+      "id": "MakeVectorReference", "name": "Référence vectorielle",
+      "machine": "Resonator", "duration_ticks": 340, "origin": "extension",
+      "inputs": [{"item": "PhaseAnchor", "amount": 1}, {"item": "FluxSensor", "amount": 1}, {"item": "SpectralReference", "amount": 1}],
+      "output": {"item": "VectorReference", "amount": 1}
+    },
+    {
+      "id": "MakeFeedbackHead", "name": "Tête de contre-réaction",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "VortexProbe", "amount": 1}, {"item": "VectorReference", "amount": 1}, {"item": "PhaseCombiner", "amount": 1}],
+      "output": {"item": "FeedbackHead", "amount": 1}
+    },
+    {
+      "id": "MakeDampingLattice", "name": "Réseau amortisseur",
+      "machine": "Resonator", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "ResonanceTile", "amount": 3}, {"item": "FieldBraid", "amount": 2}, {"item": "ShockMount", "amount": 2}],
+      "output": {"item": "DampingLattice", "amount": 1}
+    },
+    {
+      "id": "MakeServoChannel", "name": "Voie d’asservissement",
+      "machine": "Bench", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "ControlBoard", "amount": 1}, {"item": "TrimActuator", "amount": 1}, {"item": "ArcEncoder", "amount": 1}],
+      "output": {"item": "ServoChannel", "amount": 1}
+    },
+    {
+      "id": "MakeStabilityComputer", "name": "Calculateur de stabilité",
+      "machine": "Bench", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "QuantumProcessor", "amount": 2}, {"item": "ServoChannel", "amount": 2}, {"item": "FeedbackHead", "amount": 1}],
+      "output": {"item": "StabilityComputer", "amount": 1}
+    },
+    {
+      "id": "MakeStabilizerFrame", "name": "Châssis de stabilisateur",
+      "machine": "RingWorks", "duration_ticks": 320, "origin": "extension",
+      "inputs": [{"item": "SectorSpar", "amount": 2}, {"item": "SplicePlate", "amount": 2}, {"item": "DampingLattice", "amount": 1}],
+      "output": {"item": "StabilizerFrame", "amount": 1}
+    },
+    {
+      "id": "MakeColdStabilizer", "name": "Bloc froid de stabilisation",
+      "machine": "RingWorks", "duration_ticks": 360, "origin": "extension",
+      "inputs": [{"item": "StabilizerCryostat", "amount": 1}, {"item": "VectorMagnet", "amount": 1}, {"item": "CurrentLead", "amount": 2}],
+      "output": {"item": "ColdStabilizer", "amount": 1}
+    },
+    {
+      "id": "MakePhaseStabilizer", "name": "Stabilisateur de phase",
+      "machine": "RingWorks", "duration_ticks": 500, "origin": "extension",
+      "inputs": [{"item": "StabilizerFrame", "amount": 1}, {"item": "ColdStabilizer", "amount": 1}, {"item": "StabilityComputer", "amount": 1}],
+      "output": {"item": "PhaseStabilizer", "amount": 1}
+    },
+    {
+      "id": "MakeQuadrupoleWinding", "name": "Ébauche bobinée quadripolaire",
+      "machine": "Winder", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "TwistedStrand", "amount": 4}, {"item": "ColdBobbin", "amount": 1}, {"item": "GlassFilament", "amount": 3}],
+      "output": {"item": "QuadrupoleWinding", "amount": 1}
+    },
+    {
+      "id": "MakeCapacitorFilm", "name": "Film diélectrique métallisé",
+      "machine": "Cleanroom", "duration_ticks": 200, "origin": "extension",
+      "inputs": [{"item": "GlassLaminate", "amount": 2}, {"item": "AluminumFoil", "amount": 3}],
+      "output": {"item": "CapacitorFilm", "amount": 4}
+    },
+    {
+      "id": "MakeCapacitorRoll", "name": "Bobinage capacitif",
+      "machine": "Winder", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "CapacitorFilm", "amount": 4}, {"item": "CopperFoil", "amount": 2}],
+      "output": {"item": "CapacitorRoll", "amount": 2}
+    },
+    {
+      "id": "MakePulseCapacitor", "name": "Condensateur de charge",
+      "machine": "Assembler", "duration_ticks": 280, "origin": "extension",
+      "inputs": [{"item": "CapacitorRoll", "amount": 3}, {"item": "CeramicInsulator", "amount": 2}, {"item": "BusContact", "amount": 4}],
+      "output": {"item": "PulseCapacitor", "amount": 1}
+    },
+    {
+      "id": "MakeDisconnectUnit", "name": "Sectionneur de charge",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "ShutoffDrive", "amount": 2}, {"item": "BusContact", "amount": 4}, {"item": "CeramicInsulator", "amount": 2}],
+      "output": {"item": "DisconnectUnit", "amount": 1}
+    },
+    {
+      "id": "MakeShutoffDrive", "name": "Servomoteur de sectionnement",
+      "machine": "Assembler", "duration_ticks": 180, "origin": "extension",
+      "inputs": [{"item": "ElectricMotor", "amount": 1}, {"item": "TorqueLimiter", "amount": 1}, {"item": "ControlRelay", "amount": 1}],
+      "output": {"item": "ShutoffDrive", "amount": 1}
+    },
+    {
+      "id": "MakeDumpResistor", "name": "Résistance de décharge",
+      "machine": "Assembler", "duration_ticks": 240, "origin": "extension",
+      "inputs": [{"item": "HeatingCoil", "amount": 3}, {"item": "FinPack", "amount": 2}, {"item": "CeramicSubstrate", "amount": 1}],
+      "output": {"item": "DumpResistor", "amount": 1}
+    },
+    {
+      "id": "MakeColdPowerFeed", "name": "Traversée de puissance froide",
+      "machine": "ColdBench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "CurrentLead", "amount": 2}, {"item": "CryoSeal", "amount": 2}, {"item": "SectorBusbar", "amount": 1}],
+      "output": {"item": "ColdPowerFeed", "amount": 1}
+    },
+    {
+      "id": "MakeChargeMeter", "name": "Compteur de charge",
+      "machine": "Bench", "duration_ticks": 260, "origin": "extension",
+      "inputs": [{"item": "SensorPackage", "amount": 2}, {"item": "ControlBoard", "amount": 1}, {"item": "DifferentialGauge", "amount": 1}],
+      "output": {"item": "ChargeMeter", "amount": 1}
+    },
+    {
+      "id": "MakeChargeRegulator", "name": "Régulateur de charge du portail",
+      "machine": "Bench", "duration_ticks": 340, "origin": "extension",
+      "inputs": [{"item": "PowerConverter", "amount": 1}, {"item": "ChargeMeter", "amount": 1}, {"item": "QuantumProcessor", "amount": 1}],
+      "output": {"item": "ChargeRegulator", "amount": 1}
+    },
+    {
+      "id": "MakeInterlockPanel", "name": "Pupitre de verrouillage",
+      "machine": "Bench", "duration_ticks": 300, "origin": "extension",
+      "inputs": [{"item": "ControlCabinet", "amount": 1}, {"item": "DisconnectUnit", "amount": 1}, {"item": "ArcEncoder", "amount": 1}],
+      "output": {"item": "InterlockPanel", "amount": 1}
+    },
+    {
+      "id": "MakeGateCapacitorBank", "name": "Batterie de condensateurs du portail",
+      "machine": "RingWorks", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "PulseCapacitor", "amount": 3}, {"item": "DumpResistor", "amount": 1}, {"item": "SectorBusbar", "amount": 1}],
+      "output": {"item": "GateCapacitorBank", "amount": 1}
+    },
+    {
+      "id": "MakeGatePowerCoupler", "name": "Coupleur de puissance du Stargate",
+      "machine": "RingWorks", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "ColdPowerFeed", "amount": 1}, {"item": "GateCapacitorBank", "amount": 1}, {"item": "ChargeRegulator", "amount": 1}],
+      "output": {"item": "GatePowerCoupler", "amount": 1}
+    },
+    {
+      "id": "MakeActivationConsole", "name": "Console d’ouverture",
+      "machine": "RingWorks", "duration_ticks": 400, "origin": "extension",
+      "inputs": [{"item": "InterlockPanel", "amount": 1}, {"item": "StabilityComputer", "amount": 1}, {"item": "DataFibreLink", "amount": 1}],
+      "output": {"item": "ActivationConsole", "amount": 1}
+    }
+  ],
+  "buildings": [
+    {
+      "id": "Extractor",
+      "name": "Extracteur",
+      "origin": "base",
+      "role": "Extrait une seule ressource du gisement occupé.",
+      "construction_cost": {"IronPlate": 10},
+      "active_power_w": 30000,
+      "normal_units_per_min": 30
+    },
+    {
+      "id": "BiomassBurner",
+      "name": "Brûleur à biomasse",
+      "origin": "base",
+      "role": "Alimente le premier réseau.",
+      "construction_cost": {"IronPlate": 8},
+      "generation_w": 80000,
+      "fuel": "Biomass"
+    },
+    {
+      "id": "Hub",
+      "name": "Hub de livraison",
+      "origin": "base",
+      "role": "Comptabilise les livraisons de recherche.",
+      "construction_cost": {"IronPlate": 15}
+    },
+    {
+      "id": "Pole",
+      "name": "Poteau électrique",
+      "origin": "base",
+      "role": "Raccorde les machines au réseau.",
+      "construction_cost": {"IronPlate": 2}
+    },
+    {
+      "id": "Furnace",
+      "name": "Four",
+      "origin": "base",
+      "role": "Fabrication",
+      "construction_cost": {"IronPlate": 8},
+      "active_power_w": 50000,
+      "solid_inputs": 1,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "Storage",
+      "name": "Coffre",
+      "origin": "base",
+      "role": "Stocke les lots transportés par tapis.",
+      "construction_cost": {"IronPlate": 4}
+    },
+    {
+      "id": "SurveyStation",
+      "name": "Station de prospection",
+      "origin": "extension",
+      "role": "Enregistre les gisements dans la zone du relevé.",
+      "construction_cost": {"IronPlate": 10},
+      "active_power_w": 1000,
+      "scan_ticks": 200,
+      "radius_m": 60
+    },
+    {
+      "id": "Splitter",
+      "name": "Répartiteur",
+      "origin": "base",
+      "role": "Distribue le flux entre trois sorties.",
+      "construction_cost": {"IronPlate": 6}
+    },
+    {
+      "id": "Merger",
+      "name": "Fusionneur",
+      "origin": "base",
+      "role": "Réunit trois convoyeurs.",
+      "construction_cost": {"IronPlate": 6}
+    },
+    {
+      "id": "Mill",
+      "name": "Laminoir",
+      "origin": "base",
+      "role": "Fabrication",
+      "construction_cost": {"IronPlate": 12, "CopperPlate": 6},
+      "active_power_w": 30000,
+      "solid_inputs": 1,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "Assembler",
+      "name": "Assembleur",
+      "origin": "base",
+      "role": "Fabrication",
+      "construction_cost": {"IronPlate": 10, "IronRod": 10, "CopperWire": 10},
+      "active_power_w": 40000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "CoalGenerator",
+      "name": "Centrale à charbon",
+      "origin": "base",
+      "role": "Alimente le réseau en bord de mer.",
+      "construction_cost": {"IronPlate": 20, "IronRod": 10, "CopperWire": 20},
+      "generation_w": 200000,
+      "fuel": "Coal"
+    },
+    {
+      "id": "Crusher",
+      "name": "Broyeur",
+      "origin": "base",
+      "role": "Fabrication",
+      "construction_cost": {"IronPlate": 10, "IronGear": 10, "ElectricMotor": 4},
+      "active_power_w": 60000,
+      "solid_inputs": 1,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "Foundation",
+      "name": "Fondation",
+      "origin": "base",
+      "role": "Support plan de quatre mètres de côté.",
+      "construction_cost": {"Stone": 6}
+    },
+    {
+      "id": "SmartSplitter",
+      "name": "Répartiteur intelligent",
+      "origin": "extension",
+      "role": "Trie les objets sur trois sorties. Construction facultative.",
+      "construction_cost": {"IronPlate": 6, "Circuit": 4}
+    },
+    {
+      "id": "AccumulatorBank",
+      "name": "Banc d’accumulateurs",
+      "origin": "extension",
+      "role": "Stocke le surplus du réseau et couvre les déficits.",
+      "construction_cost": {"Battery": 12, "CopperPlate": 16, "Circuit": 8},
+      "capacity_j": 3000000,
+      "charge_limit_w": 50000,
+      "discharge_limit_w": 50000
+    },
+    {
+      "id": "Press",
+      "name": "Presse d’emboutissage",
+      "origin": "extension",
+      "role": "Découpe, emboutit et sertit les pièces de série.",
+      "construction_cost": {"SteelPlate": 12, "IronGear": 8, "ElectricMotor": 2},
+      "active_power_w": 65000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "Lathe",
+      "name": "Tour et fraiseuse",
+      "origin": "extension",
+      "role": "Usine les arbres, dentures et logements.",
+      "construction_cost": {"SteelPlate": 12, "IronRod": 10, "ElectricMotor": 3},
+      "active_power_w": 75000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "Foundry",
+      "name": "Fonderie à induction",
+      "origin": "extension",
+      "role": "Fond les charges métalliques et coule les alliages.",
+      "construction_cost": {"SteelPlate": 16, "CopperWire": 30, "ElectricMotor": 2},
+      "active_power_w": 110000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0,
+      "tool_slots": 1
+    },
+    {
+      "id": "Winder",
+      "name": "Bobineuse et métier à tisser",
+      "origin": "extension",
+      "role": "Bobine les conducteurs et tisse les renforts continus.",
+      "construction_cost": {"IronRod": 12, "IronGear": 8, "ElectricMotor": 2},
+      "active_power_w": 45000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "WaterIntake",
+      "name": "Pompe de captage",
+      "origin": "extension",
+      "role": "Capte l’eau douce sur une source, un lac ou une rivière.",
+      "construction_cost": {"SteelPlate": 8, "ElectricMotor": 2, "IronGear": 4},
+      "active_power_w": 12000,
+      "litres_per_min": 120
+    },
+    {
+      "id": "AirIntake",
+      "name": "Compresseur d’admission",
+      "origin": "extension",
+      "role": "Alimente les conduites en air ambiant comprimé.",
+      "construction_cost": {"SteelPlate": 8, "CopperWire": 12, "ElectricMotor": 2},
+      "active_power_w": 15000,
+      "normal_cubic_metres_per_min": 120
+    },
+    {
+      "id": "FluidPipe",
+      "name": "Conduite de procédé",
+      "origin": "extension",
+      "role": "Transporte un seul fluide par réseau de conduites.",
+      "construction_cost": {"PipeSection": 1},
+      "segment_length_m": 4
+    },
+    {
+      "id": "FluidReservoir",
+      "name": "Réservoir tampon",
+      "origin": "extension",
+      "role": "Stocke un seul fluide dans son unité de réseau.",
+      "construction_cost": {"SteelVessel": 2, "Flange": 4},
+      "capacity_units": 400
+    },
+    {
+      "id": "Kiln",
+      "name": "Four de verrerie et de céramique",
+      "origin": "extension",
+      "role": "Cuit les pâtes, vitrifie les silicates et recuit les pièces.",
+      "construction_cost": {"StoneBrick": 20, "SteelPlate": 8, "HeatingCoil": 2},
+      "active_power_w": 90000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "ProcessPlant",
+      "name": "Réacteur de procédé",
+      "origin": "extension",
+      "role": "Mélange, sépare ou filtre selon la campagne choisie.",
+      "construction_cost": {"PumpHead": 2, "SteelVessel": 2, "PipeSection": 12},
+      "active_power_w": 85000,
+      "solid_inputs": 3,
+      "pipe_inputs": 2
+    },
+    {
+      "id": "Refinery",
+      "name": "Colonne de fractionnement",
+      "origin": "extension",
+      "role": "Isole la coupe demandée pour chaque lot de charge.",
+      "construction_cost": {"SteelVessel": 3, "PipeSection": 12, "HeatExchanger": 2},
+      "active_power_w": 95000,
+      "solid_inputs": 2,
+      "pipe_inputs": 2
+    },
+    {
+      "id": "ElectrolysisCell",
+      "name": "Cuve d’électrolyse",
+      "origin": "extension",
+      "role": "Réduit les charges minérales et les bains de sels par électrolyse.",
+      "construction_cost": {"SteelVessel": 2, "EarthingBar": 6, "Firebrick": 8},
+      "active_power_w": 180000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "Bench",
+      "name": "Banc d’alignement",
+      "origin": "extension",
+      "role": "Règle les ensembles tournants, les capteurs et les optiques.",
+      "construction_cost": {"BallBearing": 8, "OpticalFlat": 2, "ControlRelay": 4},
+      "active_power_w": 55000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "Autoclave",
+      "name": "Autoclave à composites",
+      "origin": "extension",
+      "role": "Imprègne les renforts puis consolide les stratifiés.",
+      "construction_cost": {"SteelVessel": 3, "PressureGauge": 4, "HeaterJacket": 2},
+      "active_power_w": 120000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "Cleanroom",
+      "name": "Ligne de microfabrication",
+      "origin": "extension",
+      "role": "Prépare les tranches, grave les motifs et encapsule les composants.",
+      "construction_cost": {"CleanHood": 2, "IndexTable": 2, "OpticalFlat": 4},
+      "active_power_w": 140000,
+      "solid_inputs": 3,
+      "pipe_inputs": 2,
+      "tool_slots": 1
+    },
+    {
+      "id": "Hangar",
+      "name": "Hall d’intégration spatiale",
+      "origin": "extension",
+      "role": "Assemble et qualifie les équipements réutilisables sur l’île.",
+      "construction_cost": {"GantryFrame": 4, "ServiceHoist": 2, "ControlCabinet": 2},
+      "active_power_w": 160000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0
+    },
+    {
+      "id": "LaunchPad",
+      "name": "Plateforme de fusées minières",
+      "origin": "extension",
+      "role": "Ravitaille, expédie et décharge les fusées sur l’île.",
+      "construction_cost": {"LaunchTable": 1, "GantryFrame": 4, "ControlCabinet": 2}
+    },
+    {
+      "id": "GateSite",
+      "name": "Chantier du Stargate",
+      "origin": "extension",
+      "role": "Socle implanté sur l’île. Reçoit successivement les pièces du portail.",
+      "construction_cost": {"GatePlinth": 1, "GantryFrame": 2, "EarthingBar": 4}
+    },
+    {
+      "id": "RocketServicePipe",
+      "name": "Bras de ravitaillement orbital",
+      "origin": "extension",
+      "role": "Raccorde la conduite de fluide de propulsion à la plateforme.",
+      "construction_cost": {"ServiceManifold": 1, "ShutoffValve": 2}
+    },
+    {
+      "id": "VacuumFurnace",
+      "name": "Four sous vide",
+      "origin": "extension",
+      "role": "Purifie les charges importées et consolide les métaux réactifs.",
+      "construction_cost": {"VacuumPump": 2, "HeaterJacket": 2, "SteelVessel": 3},
+      "active_power_w": 175000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "TurbineHall",
+      "name": "Centrale à cœur de fusion",
+      "origin": "extension",
+      "role": "Convertit l’énergie des cœurs de fusion en électricité pour les ateliers spatiaux.",
+      "construction_cost": {"HeatExchanger": 4, "PowerConverter": 2, "GantryFrame": 4},
+      "generation_w": 2400000,
+      "fuel": "FusionCore",
+      "fuel_energy_j": 2160000000
+    },
+    {
+      "id": "ColdBench",
+      "name": "Atelier cryogénique",
+      "origin": "extension",
+      "role": "Fabrique les rubans supraconducteurs et assemble les étages froids.",
+      "construction_cost": {"VacuumJacket": 3, "HeatExchanger": 3, "ThermalController": 2},
+      "active_power_w": 190000,
+      "solid_inputs": 3,
+      "pipe_inputs": 2
+    },
+    {
+      "id": "HeliumWell",
+      "name": "Puits de gaz hélié",
+      "origin": "extension",
+      "role": "Capte le gaz riche en hélium d’une poche dédiée sur l’île.",
+      "construction_cost": {"VacuumPump": 2, "ServiceManifold": 2, "ThermalController": 1},
+      "active_power_w": 35000,
+      "normal_cubic_metres_per_min": 30
+    },
+    {
+      "id": "OpticsLab",
+      "name": "Atelier de polissage optique",
+      "origin": "extension",
+      "role": "Oriente les cristaux et polit les surfaces de référence.",
+      "construction_cost": {"OpticalBench": 2, "VacuumPump": 2, "IndexTable": 2},
+      "active_power_w": 145000,
+      "solid_inputs": 3,
+      "pipe_inputs": 2
+    },
+    {
+      "id": "Resonator",
+      "name": "Chambre de résonance",
+      "origin": "extension",
+      "role": "Accorde les cristaux d’Umbra à une référence optique.",
+      "construction_cost": {"ReferenceInterferometer": 2, "VectorMagnet": 2, "VacuumChamber": 2},
+      "active_power_w": 220000,
+      "solid_inputs": 3,
+      "pipe_inputs": 1
+    },
+    {
+      "id": "RingWorks",
+      "name": "Gabarit d’assemblage annulaire",
+      "origin": "extension",
+      "role": "Aligne les segments, stabilisateurs et liaisons de la porte.",
+      "construction_cost": {"SectorSpar": 4, "IndexTable": 4, "OpticalBench": 2},
+      "active_power_w": 240000,
+      "solid_inputs": 3,
+      "pipe_inputs": 0
+    }
+  ],
+  "components": [
+    {"id": "CrushedIronOre", "name": "minerai de fer broyé"},
+    {"id": "CrushedCopperOre", "name": "minerai de cuivre broyé"},
+    {"id": "CopperWire", "name": "fil de cuivre"},
+    {"id": "IronRod", "name": "tige de fer"},
+    {"id": "IronGear", "name": "engrenage"},
+    {"id": "ElectricMotor", "name": "moteur électrique"},
+    {"id": "Circuit", "name": "circuit"},
+    {"id": "StoneBrick", "name": "brique de pierre"},
+    {"id": "SteelPlate", "name": "plaque d'acier"},
+    {"id": "AdvancedCircuit", "name": "circuit avancé"},
+    {"id": "Battery", "name": "batterie"},
+    {"id": "UraniumFuelRod", "name": "barre de combustible à l'uranium"},
+    {"id": "NuclearCore", "name": "cœur nucléaire"},
+    {"id": "FusionCore", "name": "cœur de fusion"},
+    {"id": "QuantumProcessor", "name": "processeur quantique"},
+    {"id": "PowerCell", "name": "cellule énergétique"},
+    {"id": "IronPlate", "name": "plaque de fer"},
+    {"id": "CopperPlate", "name": "plaque de cuivre"},
+    {"id": "GoldPlate", "name": "plaque d'or"},
+    {"id": "UraniumPlate", "name": "plaque d'uranium"},
+    {"id": "CopperStrip", "name": "Feuillard de cuivre"},
+    {"id": "IronStrip", "name": "Feuillard de fer"},
+    {"id": "Rivet", "name": "Rivet à tête ronde"},
+    {"id": "WoundCoil", "name": "Bobine de cuivre"},
+    {"id": "EarthingBar", "name": "Barrette de terre"},
+    {"id": "ControlRelay", "name": "Relais de commande"},
+    {"id": "TerminalBlock", "name": "Bornier de raccordement"},
+    {"id": "HeatingCoil", "name": "Résistance chauffante"},
+    {"id": "ShaftCoupling", "name": "Manchon d’accouplement"},
+    {"id": "LiftingDrum", "name": "Tambour de treuil"},
+    {"id": "SteelBar", "name": "Barreau d’acier"},
+    {"id": "SteelFoil", "name": "Feuillard d’acier"},
+    {"id": "CopperFoil", "name": "Feuille de cuivre"},
+    {"id": "PipeSection", "name": "Tronçon de tube"},
+    {"id": "Flange", "name": "Bride de tuyauterie"},
+    {"id": "DishedHead", "name": "Fond bombé de cuve"},
+    {"id": "SteelChannel", "name": "Profilé en U"},
+    {"id": "BearingBlank", "name": "Ébauche de bague"},
+    {"id": "BallBlank", "name": "Ébauche de bille"},
+    {"id": "ShimPack", "name": "Jeu de cales"},
+    {"id": "LeafSpring", "name": "Lame de ressort"},
+    {"id": "FanBlade", "name": "Aube de ventilation"},
+    {"id": "MainShaft", "name": "Arbre de transmission"},
+    {"id": "BearingRace", "name": "Chemin de roulement"},
+    {"id": "BearingBall", "name": "Bille rectifiée"},
+    {"id": "ThreadedStud", "name": "Goujon fileté"},
+    {"id": "LeadScrew", "name": "Vis de translation"},
+    {"id": "Impeller", "name": "Roue de pompe"},
+    {"id": "ValveBody", "name": "Corps de vanne"},
+    {"id": "BallBearing", "name": "Roulement à billes"},
+    {"id": "SteelVessel", "name": "Cuve soudée"},
+    {"id": "GantryFrame", "name": "Portique mécanosoudé"},
+    {"id": "ServiceHoist", "name": "Treuil de manutention"},
+    {"id": "PumpHead", "name": "Tête de pompe"},
+    {"id": "VentilationFan", "name": "Ventilateur industriel"},
+    {"id": "HeatExchanger", "name": "Échangeur tubulaire"},
+    {"id": "ShutoffValve", "name": "Vanne d’isolement"},
+    {"id": "PressureGauge", "name": "Manomètre à tube"},
+    {"id": "HeaterJacket", "name": "Chemise chauffante"},
+    {"id": "GroundQuartz", "name": "Quartz moulu"},
+    {"id": "LimestoneFlour", "name": "Farine calcaire"},
+    {"id": "TinConcentrate", "name": "Concentré d’étain"},
+    {"id": "BauxiteMeal", "name": "Bauxite calibrée"},
+    {"id": "TinIngot", "name": "Lingot d’étain"},
+    {"id": "BearingBronze", "name": "Bronze de palier"},
+    {"id": "BronzeBushing", "name": "Coussinet en bronze"},
+    {"id": "SolderWire", "name": "Fil de brasure sans plomb"},
+    {"id": "Firebrick", "name": "Brique réfractaire"},
+    {"id": "StonewareRing", "name": "Bague en grès"},
+    {"id": "ClearGlass", "name": "Verre clair recuit"},
+    {"id": "TechnicalGlassBlank", "name": "Ébauche de verre technique"},
+    {"id": "GlassFilament", "name": "Filament de verre"},
+    {"id": "CeramicCrucible", "name": "Creuset réfractaire"},
+    {"id": "CeramicInsulator", "name": "Isolateur en céramique"},
+    {"id": "GlassCloth", "name": "Toile de verre"},
+    {"id": "FilterCloth", "name": "Toile filtrante"},
+    {"id": "OpticalFlat", "name": "Plan de référence optique"},
+    {"id": "SightGlass", "name": "Hublot de contrôle"},
+    {"id": "GasketBlank", "name": "Ébauche de joint plat"},
+    {"id": "Bellows", "name": "Soufflet métallique"},
+    {"id": "AluminumIngot", "name": "Lingot d’aluminium"},
+    {"id": "AlSilBillet", "name": "Billette d’alliage aluminium-silicium"},
+    {"id": "AluminumSheet", "name": "Tôle d’aluminium"},
+    {"id": "SealRing", "name": "Joint torique"},
+    {"id": "AluminumHoneycomb", "name": "Nid d’abeilles en aluminium"},
+    {"id": "FinPack", "name": "Paquet d’ailettes"},
+    {"id": "CuttingOilCartridge", "name": "Cartouche de lubrification"},
+    {"id": "CeramicSubstrate", "name": "Substrat d’alumine"},
+    {"id": "PumpSpindle", "name": "Arbre de pompe rectifié"},
+    {"id": "PrecisionScrew", "name": "Vis à billes"},
+    {"id": "IndexTable", "name": "Plateau diviseur"},
+    {"id": "PistonPair", "name": "Paire de pistons rodés"},
+    {"id": "DatumBlock", "name": "Cale étalon"},
+    {"id": "VacuumPump", "name": "Pompe à vide"},
+    {"id": "VacuumChamber", "name": "Enceinte à vide"},
+    {"id": "DosingPump", "name": "Pompe doseuse"},
+    {"id": "CleanHood", "name": "Hotte à flux filtré"},
+    {"id": "ControlCabinet", "name": "Armoire de commande"},
+    {"id": "ThermalProbe", "name": "Sonde de température"},
+    {"id": "DifferentialGauge", "name": "Capteur différentiel"},
+    {"id": "OpticalBench", "name": "Banc optique"},
+    {"id": "TrimActuator", "name": "Actionneur de réglage fin"},
+    {"id": "ThermalController", "name": "Régulateur thermique"},
+    {"id": "PrepregGlass", "name": "Préimprégné de verre"},
+    {"id": "GlassLaminate", "name": "Stratifié verre-résine"},
+    {"id": "SandwichPanel", "name": "Panneau sandwich"},
+    {"id": "InsulatingTube", "name": "Tube isolant bobiné"},
+    {"id": "SealDiaphragm", "name": "Membrane renforcée"},
+    {"id": "StrainStrap", "name": "Sangle composite"},
+    {"id": "EnamelWire", "name": "Fil de cuivre émaillé"},
+    {"id": "TransformerCoil", "name": "Bobinage de transformateur"},
+    {"id": "BraidedCable", "name": "Tresse de puissance"},
+    {"id": "PowerTransformer", "name": "Transformateur de puissance"},
+    {"id": "CableHarness", "name": "Faisceau électrique"},
+    {"id": "SiliconBoule", "name": "Monocristal de silicium"},
+    {"id": "WaferBlank", "name": "Tranche de silicium sciée"},
+    {"id": "PolishedWafer", "name": "Tranche de silicium polie"},
+    {"id": "MaskBlank", "name": "Plaque de masque optique"},
+    {"id": "PhotoMask", "name": "Masque de photogravure"},
+    {"id": "PatternedWafer", "name": "Tranche à motifs gravés"},
+    {"id": "LogicDie", "name": "Puce logique nue"},
+    {"id": "SensorDie", "name": "Puce de mesure"},
+    {"id": "ChipCarrier", "name": "Support de puce"},
+    {"id": "LogicPackage", "name": "Circuit logique encapsulé"},
+    {"id": "GoldBondWire", "name": "Fil de connexion en or"},
+    {"id": "SensorPackage", "name": "Capteur encapsulé"},
+    {"id": "ControlBoard", "name": "Carte de commande"},
+    {"id": "GlassCircuitBoard", "name": "Circuit imprimé multicouche"},
+    {"id": "FlightComputer", "name": "Calculateur de vol"},
+    {"id": "InertialUnit", "name": "Centrale inertielle"},
+    {"id": "PowerConverter", "name": "Convertisseur de puissance"},
+    {"id": "ThermalBlanket", "name": "Couverture thermique multicouche"},
+    {"id": "ServiceManifold", "name": "Collecteur de servitude"},
+    {"id": "LandingStrut", "name": "Jambe d’atterrissage"},
+    {"id": "CargoLatch", "name": "Verrou de soute"},
+    {"id": "AvionicsRack", "name": "Baie avionique"},
+    {"id": "RocketBus", "name": "Châssis de fusée minière"},
+    {"id": "DrivePod", "name": "Groupe de propulsion électrique"},
+    {"id": "ReusableRocket", "name": "Fusée minière réutilisable"},
+    {"id": "ShortHold", "name": "Soute de proximité"},
+    {"id": "ShortTank", "name": "Réservoir de proximité"},
+    {"id": "SurfaceDrill", "name": "Foreuse de surface"},
+    {"id": "LaunchTable", "name": "Table de lancement"},
+    {"id": "GatePlinth", "name": "Socle du Stargate"},
+    {"id": "RutileSand", "name": "Sable de rutile calibré"},
+    {"id": "TitaniumSponge", "name": "Éponge de titane"},
+    {"id": "OrbitalTitanium", "name": "Alliage de titane orbital"},
+    {"id": "TitaniumSheet", "name": "Tôle de titane"},
+    {"id": "TitaniumRod", "name": "Barre de titane"},
+    {"id": "TitaniumBeam", "name": "Longeron en titane"},
+    {"id": "SpringDisc", "name": "Rondelle ressort"},
+    {"id": "LinerPlate", "name": "Plaque d’usure"},
+    {"id": "TitaniumSpindle", "name": "Broche en titane"},
+    {"id": "QuickCoupler", "name": "Raccord de ravitaillement rapide"},
+    {"id": "DockPin", "name": "Pion de centrage de quai"},
+    {"id": "ShockMount", "name": "Support antivibratoire"},
+    {"id": "DockingCollar", "name": "Collier d’amarrage"},
+    {"id": "TurnaroundPump", "name": "Pompe de ravitaillement"},
+    {"id": "CargoRoller", "name": "Rouleau de déchargement"},
+    {"id": "LoadCell", "name": "Cellule de pesée"},
+    {"id": "ReturnCradle", "name": "Berceau de réception"},
+    {"id": "DockController", "name": "Automate de quai"},
+    {"id": "RotationKit", "name": "Automate et servitudes de rotation"},
+    {"id": "PressureShell", "name": "Demi-coque de réservoir"},
+    {"id": "RadiatorLeaf", "name": "Panneau radiateur"},
+    {"id": "CargoRib", "name": "Nervure de soute"},
+    {"id": "InsulationPanel", "name": "Panneau isolant sous vide"},
+    {"id": "FlexHose", "name": "Flexible de transfert"},
+    {"id": "AluminumFoil", "name": "Feuille mince d’aluminium"},
+    {"id": "VacuumJacket", "name": "Double paroi sous vide"},
+    {"id": "FeedCoupling", "name": "Coupleur d’alimentation"},
+    {"id": "ThermalLoop", "name": "Boucle thermique"},
+    {"id": "HatchDrive", "name": "Motorisation de trappe"},
+    {"id": "CargoCassette", "name": "Cassette de fret"},
+    {"id": "StarTracker", "name": "Viseur stellaire"},
+    {"id": "RouteMemory", "name": "Mémoire de navigation"},
+    {"id": "NavigationBench", "name": "Centrale de navigation"},
+    {"id": "BulkHold", "name": "Soute de fret renforcée"},
+    {"id": "ExtendedTank", "name": "Réservoir longue portée"},
+    {"id": "ServiceSpine", "name": "Ossature de servitude"},
+    {"id": "CermetBlank", "name": "Ébauche de cermet"},
+    {"id": "CuttingPellet", "name": "Pastille de coupe frittée"},
+    {"id": "CutterSeat", "name": "Siège de pastille"},
+    {"id": "CutterWheel", "name": "Molette de forage"},
+    {"id": "CoreBarrel", "name": "Tube carottier"},
+    {"id": "CoreChuck", "name": "Mandrin de carottage"},
+    {"id": "ReductionGear", "name": "Roue de réducteur"},
+    {"id": "PlanetaryGearbox", "name": "Réducteur épicycloïdal"},
+    {"id": "TorqueLimiter", "name": "Limiteur de couple"},
+    {"id": "DeepDrillDrive", "name": "Entraînement de forage profond"},
+    {"id": "VibrationPickup", "name": "Capteur de vibration"},
+    {"id": "CoringHead", "name": "Tête de carottage à faible vibration"},
+    {"id": "HardRockDrill", "name": "Foreuse de roche dure"},
+    {"id": "CrystalDrill", "name": "Carottier pour géodes"},
+    {"id": "RangeKit", "name": "Extension de plateforme longue portée"},
+    {"id": "LongRangeBus", "name": "Module de navigation longue portée"},
+    {"id": "PyrochloreGrit", "name": "Granulé de pyrochlore"},
+    {"id": "NiobiumBillet", "name": "Billette de niobium"},
+    {"id": "NiobiumRibbon", "name": "Ruban de niobium"},
+    {"id": "NiobiumWire", "name": "Fil de niobium"},
+    {"id": "TinCoreWire", "name": "Fil à âme d’étain"},
+    {"id": "TwistedStrand", "name": "Toron multifilamentaire"},
+    {"id": "SuperStrand", "name": "Toron supraconducteur réagi"},
+    {"id": "ColdFinger", "name": "Doigt froid"},
+    {"id": "CryoSeal", "name": "Joint cryogénique"},
+    {"id": "CryoLine", "name": "Ligne de transfert cryogénique"},
+    {"id": "ThermalAnchor", "name": "Ancrage thermique"},
+    {"id": "CurrentLead", "name": "Amenée de courant"},
+    {"id": "ColdBobbin", "name": "Mandrin cryogénique"},
+    {"id": "DipoleCoil", "name": "Bobine dipolaire"},
+    {"id": "FieldYoke", "name": "Culasse magnétique feuilletée"},
+    {"id": "VectorMagnet", "name": "Aimant de déviation"},
+    {"id": "Cryostat", "name": "Cryostat de maintien"},
+    {"id": "FluxSensor", "name": "Capteur de flux"},
+    {"id": "PersistentSwitch", "name": "Commutateur supraconducteur"},
+    {"id": "FieldCartridge", "name": "Cartouche de champ froid"},
+    {"id": "SectorSpar", "name": "Nervure de secteur"},
+    {"id": "OrientedBlank", "name": "Ébauche cristalline clivée"},
+    {"id": "AnnealedBlank", "name": "Ébauche cristalline recuite"},
+    {"id": "PrismPlate", "name": "Lame prismatique"},
+    {"id": "PrismRod", "name": "Barreau optique"},
+    {"id": "PolishedPrism", "name": "Prisme poli"},
+    {"id": "Waveguide", "name": "Guide d’onde optique"},
+    {"id": "SplitterCube", "name": "Cube séparateur optique"},
+    {"id": "Collimator", "name": "Collimateur à doublet"},
+    {"id": "ReferenceEtalon", "name": "Étalon spectral"},
+    {"id": "NarrowFilter", "name": "Filtre à bande étroite"},
+    {"id": "ReferenceCavity", "name": "Cavité de référence"},
+    {"id": "FibreCoupler", "name": "Coupleur à fibre"},
+    {"id": "DetectorHead", "name": "Tête de détection"},
+    {"id": "OpticalDelay", "name": "Ligne à retard optique"},
+    {"id": "SpectralReference", "name": "Référence spectrale"},
+    {"id": "ReferenceInterferometer", "name": "Interféromètre de référence"},
+    {"id": "BeamSteerer", "name": "Miroir orientable asservi"},
+    {"id": "DataFibreLink", "name": "Liaison de données optique"},
+    {"id": "GradientMap", "name": "Carte de gradient étalonnée"},
+    {"id": "PhaseCompass", "name": "Compas de phase"},
+    {"id": "ResonancePickup", "name": "Sonde de résonance"},
+    {"id": "AbyssDrill", "name": "Foreuse à suivi de résonance"},
+    {"id": "DeepSpaceBus", "name": "Module de navigation subspatiale"},
+    {"id": "DeepTank", "name": "Réservoir isolé de grande autonomie"},
+    {"id": "ResonantGrains", "name": "Grains de minerai résonant"},
+    {"id": "SortedGrains", "name": "Grains à fréquence accordée"},
+    {"id": "ResonantSeed", "name": "Germe résonant"},
+    {"id": "ResonantBoule", "name": "Monocristal résonant"},
+    {"id": "ResonanceTile", "name": "Tuile résonante"},
+    {"id": "PhaseLens", "name": "Lentille de phase"},
+    {"id": "PhaseGrating", "name": "Réseau de phase"},
+    {"id": "ResonanceBridge", "name": "Pont de résonance"},
+    {"id": "PhaseAnchor", "name": "Ancre de phase"},
+    {"id": "VortexProbe", "name": "Sonde de vortex"},
+    {"id": "SplicePlate", "name": "Éclisse de jonction"},
+    {"id": "ArcSkin", "name": "Peau courbe d’anneau"},
+    {"id": "BusContact", "name": "Contact de barre collectrice"},
+    {"id": "FieldBraid", "name": "Tresse de champ"},
+    {"id": "ExpansionJoint", "name": "Joint de dilatation"},
+    {"id": "SectorBusbar", "name": "Barre collectrice de secteur"},
+    {"id": "AlignmentFoot", "name": "Pied de mise à niveau"},
+    {"id": "AnchorChair", "name": "Selle d’ancrage"},
+    {"id": "FiducialMark", "name": "Mire d’alignement optique"},
+    {"id": "ArcEncoder", "name": "Codeur angulaire"},
+    {"id": "LowerArc", "name": "Arc porteur inférieur"},
+    {"id": "SideArc", "name": "Arc latéral de guidage"},
+    {"id": "KeystoneArc", "name": "Arc de fermeture"},
+    {"id": "FieldRail", "name": "Rail de champ"},
+    {"id": "LightRail", "name": "Rail optique de secteur"},
+    {"id": "FootSegment", "name": "Segment d’assise"},
+    {"id": "FlankSegment", "name": "Segment latéral"},
+    {"id": "CrownSegment", "name": "Segment de couronne"},
+    {"id": "QuadrupoleCoil", "name": "Bobinage quadripolaire"},
+    {"id": "GradientModule", "name": "Module de gradient"},
+    {"id": "HeatIntercept", "name": "Écran thermique intermédiaire"},
+    {"id": "StabilizerCryostat", "name": "Cryostat de stabilisateur"},
+    {"id": "PhaseWindow", "name": "Fenêtre de phase"},
+    {"id": "PhaseCombiner", "name": "Combineur de phase"},
+    {"id": "VectorReference", "name": "Référence vectorielle"},
+    {"id": "FeedbackHead", "name": "Tête de contre-réaction"},
+    {"id": "DampingLattice", "name": "Réseau amortisseur"},
+    {"id": "ServoChannel", "name": "Voie d’asservissement"},
+    {"id": "StabilityComputer", "name": "Calculateur de stabilité"},
+    {"id": "StabilizerFrame", "name": "Châssis de stabilisateur"},
+    {"id": "ColdStabilizer", "name": "Bloc froid de stabilisation"},
+    {"id": "PhaseStabilizer", "name": "Stabilisateur de phase"},
+    {"id": "CapacitorFilm", "name": "Film diélectrique métallisé"},
+    {"id": "CapacitorRoll", "name": "Bobinage capacitif"},
+    {"id": "PulseCapacitor", "name": "Condensateur de charge"},
+    {"id": "DisconnectUnit", "name": "Sectionneur de charge"},
+    {"id": "ShutoffDrive", "name": "Servomoteur de sectionnement"},
+    {"id": "DumpResistor", "name": "Résistance de décharge"},
+    {"id": "ColdPowerFeed", "name": "Traversée de puissance froide"},
+    {"id": "ChargeMeter", "name": "Compteur de charge"},
+    {"id": "ChargeRegulator", "name": "Régulateur de charge du portail"},
+    {"id": "InterlockPanel", "name": "Pupitre de verrouillage"},
+    {"id": "GateCapacitorBank", "name": "Batterie de condensateurs du portail"},
+    {"id": "GatePowerCoupler", "name": "Coupleur de puissance du Stargate"},
+    {"id": "ActivationConsole", "name": "Console d’ouverture"},
+    {"id": "GreenSubstrate", "name": "Plaque crue d’alumine"},
+    {"id": "CooledSleeve", "name": "Manchon à circulation thermique"},
+    {"id": "DipoleWinding", "name": "Ébauche bobinée dipolaire"},
+    {"id": "QuadrupoleWinding", "name": "Ébauche bobinée quadripolaire"}
+  ],
+  "mining_platform": {
+    "building": "LaunchPad",
+    "world": "Island",
+    "vehicle": "ReusableRocket",
+    "refuel_arm": "RocketServicePipe",
+    "base_range_units": 1,
+    "cargo_unload_units_per_min": 60,
+    "mission_clock": "simulation",
+    "consume_round_trip_at_departure": true,
+    "repeat_when": "hold_empty_and_fuel_ready",
+    "tiers": [
+      {"tier": 1, "mode": "manual", "berths": 1, "upgrade_cost": {}},
+      {
+        "tier": 2,
+        "mode": "repeat",
+        "berths": 1,
+        "upgrade_cost": {"RotationKit": 1}
+      },
+      {
+        "tier": 3,
+        "mode": "independent_repeat",
+        "berths": 3,
+        "upgrade_cost": {"RangeKit": 1}
+      }
+    ],
+    "equipment": [
+      {"item": "ReusableRocket", "slot": "vehicle"},
+      {"item": "ShortHold", "slot": "hold", "cargo_units": 24},
+      {"item": "BulkHold", "slot": "hold", "cargo_units": 60},
+      {"item": "ShortTank", "slot": "tank", "capacity_l": 32},
+      {"item": "ExtendedTank", "slot": "tank", "capacity_l": 88},
+      {"item": "DeepTank", "slot": "tank", "capacity_l": 160},
+      {"item": "SurfaceDrill", "slot": "drill"},
+      {"item": "HardRockDrill", "slot": "drill"},
+      {"item": "CrystalDrill", "slot": "drill"},
+      {"item": "AbyssDrill", "slot": "drill"},
+      {"item": "LongRangeBus", "slot": "navigation", "range_units": 4},
+      {"item": "DeepSpaceBus", "slot": "navigation", "range_units": 8}
+    ],
+    "routes": [
+      {
+        "id": "Aster",
+        "name": "Aster",
+        "min_platform_tier": 1,
+        "required_range_units": 1,
+        "reference_loadout": {"vehicle": "ReusableRocket", "drill": "SurfaceDrill", "tank": "ShortTank", "hold": "ShortHold"},
+        "compatible_drills": ["SurfaceDrill"],
+        "cargo": "Rutile",
+        "first_refining_recipe": "MakeRutileSand",
+        "refined_material": "OrbitalTitanium",
+        "first_equipment_use": "MakeReturnCradle",
+        "round_trip_consumables": {"DriveFluid": 16},
+        "mining_s_per_unit": 2,
+        "yield_examples": [
+          {
+            "hold": "ShortHold",
+            "cargo_units": 24,
+            "outbound_s": 50,
+            "mining_s": 48,
+            "return_s": 50,
+            "unload_s": 24,
+            "cycle_s": 172,
+            "average_units_per_hour": 502.33
+          },
+          {
+            "hold": "BulkHold",
+            "cargo_units": 60,
+            "outbound_s": 50,
+            "mining_s": 120,
+            "return_s": 50,
+            "unload_s": 60,
+            "cycle_s": 280,
+            "average_units_per_hour": 771.43
+          }
+        ],
+        "processing_recipes_on_island": [
+          "MakeRutileSand",
+          "MakeTitaniumOxide",
+          "MakeTitaniumFeed",
+          "MakeTitaniumSponge",
+          "MakeOrbitalTitanium"
+        ]
+      },
+      {
+        "id": "Nivea",
+        "name": "Nivéa",
+        "min_platform_tier": 3,
+        "required_range_units": 3,
+        "reference_loadout": {
+          "vehicle": "ReusableRocket",
+          "drill": "HardRockDrill",
+          "tank": "ExtendedTank",
+          "hold": "BulkHold",
+          "navigation": "LongRangeBus"
+        },
+        "compatible_drills": ["HardRockDrill"],
+        "cargo": "Pyrochlore",
+        "first_refining_recipe": "MakePyrochloreGrit",
+        "refined_material": "NiobiumBillet",
+        "first_equipment_use": "MakeFieldCartridge",
+        "round_trip_consumables": {"DriveFluid": 56},
+        "mining_s_per_unit": 3,
+        "yield_examples": [
+          {
+            "hold": "BulkHold",
+            "cargo_units": 60,
+            "outbound_s": 100,
+            "mining_s": 180,
+            "return_s": 100,
+            "unload_s": 60,
+            "cycle_s": 440,
+            "average_units_per_hour": 490.91
+          },
+          {
+            "hold": "ShortHold",
+            "cargo_units": 24,
+            "outbound_s": 100,
+            "mining_s": 72,
+            "return_s": 100,
+            "unload_s": 24,
+            "cycle_s": 296,
+            "average_units_per_hour": 291.89
+          }
+        ],
+        "processing_recipes_on_island": ["MakePyrochloreGrit", "MakeNiobiumOxide", "MakeNiobiumBillet"]
+      },
+      {
+        "id": "Iris",
+        "name": "Iris",
+        "min_platform_tier": 3,
+        "required_range_units": 4,
+        "reference_loadout": {
+          "vehicle": "ReusableRocket",
+          "drill": "CrystalDrill",
+          "tank": "ExtendedTank",
+          "hold": "BulkHold",
+          "navigation": "LongRangeBus"
+        },
+        "compatible_drills": ["CrystalDrill"],
+        "cargo": "PrismCrystal",
+        "first_refining_recipe": "MakeOrientedBlank",
+        "refined_material": "PrismPlate",
+        "first_equipment_use": "MakeDetectorHead",
+        "round_trip_consumables": {"DriveFluid": 72},
+        "mining_s_per_unit": 3,
+        "yield_examples": [
+          {
+            "hold": "BulkHold",
+            "cargo_units": 60,
+            "outbound_s": 125,
+            "mining_s": 180,
+            "return_s": 125,
+            "unload_s": 60,
+            "cycle_s": 490,
+            "average_units_per_hour": 440.82
+          },
+          {
+            "hold": "ShortHold",
+            "cargo_units": 24,
+            "outbound_s": 125,
+            "mining_s": 72,
+            "return_s": 125,
+            "unload_s": 24,
+            "cycle_s": 346,
+            "average_units_per_hour": 249.71
+          }
+        ],
+        "processing_recipes_on_island": ["MakeOrientedBlank", "MakeAnnealedBlank", "MakePrismPlate"]
+      },
+      {
+        "id": "Umbra",
+        "name": "Umbra",
+        "min_platform_tier": 3,
+        "required_range_units": 7,
+        "reference_loadout": {
+          "vehicle": "ReusableRocket",
+          "drill": "AbyssDrill",
+          "tank": "DeepTank",
+          "hold": "BulkHold",
+          "navigation": "DeepSpaceBus"
+        },
+        "compatible_drills": ["AbyssDrill"],
+        "cargo": "ResonantOre",
+        "first_refining_recipe": "MakeResonantGrains",
+        "refined_material": "ResonanceTile",
+        "first_equipment_use": "MakePhaseAnchor",
+        "round_trip_consumables": {"DriveFluid": 120},
+        "mining_s_per_unit": 4,
+        "yield_examples": [
+          {
+            "hold": "BulkHold",
+            "cargo_units": 60,
+            "outbound_s": 200,
+            "mining_s": 240,
+            "return_s": 200,
+            "unload_s": 60,
+            "cycle_s": 700,
+            "average_units_per_hour": 308.57
+          },
+          {
+            "hold": "ShortHold",
+            "cargo_units": 24,
+            "outbound_s": 200,
+            "mining_s": 96,
+            "return_s": 200,
+            "unload_s": 24,
+            "cycle_s": 520,
+            "average_units_per_hour": 166.15
+          }
+        ],
+        "processing_recipes_on_island": [
+          "MakeResonantGrains",
+          "MakeSortedGrains",
+          "MakeResonantSeed",
+          "MakeResonantBoule",
+          "MakeResonanceTile"
+        ]
+      }
+    ]
+  },
+  "stargate": {
+    "building": "GateSite",
+    "world": "Island",
+    "visible_from": "OrbitalExtraction",
+    "completion_event": "StargateOpened",
+    "stages": [
+      {
+        "id": "plinth",
+        "action": "place_building",
+        "building": "GateSite"
+      },
+      {
+        "id": "ring",
+        "action": "deliver_each_socket",
+        "after": "plinth",
+        "sockets": [
+          {"socket": 1, "delivery": {"FootSegment": 1}},
+          {"socket": 2, "delivery": {"FootSegment": 1}},
+          {"socket": 3, "delivery": {"FlankSegment": 1}},
+          {"socket": 4, "delivery": {"FlankSegment": 1}},
+          {"socket": 5, "delivery": {"CrownSegment": 1}},
+          {"socket": 6, "delivery": {"CrownSegment": 1}},
+          {"socket": 7, "delivery": {"FlankSegment": 1}},
+          {"socket": 8, "delivery": {"FlankSegment": 1}},
+          {"socket": 9, "delivery": {"FootSegment": 1}}
+        ]
+      },
+      {
+        "id": "stabilizers",
+        "action": "deliver_to_site",
+        "after": "ring",
+        "delivery": {"PhaseStabilizer": 4},
+        "material_origins": {
+          "Aster": "OrbitalTitanium",
+          "Nivea": "NiobiumBillet",
+          "Iris": "PrismPlate",
+          "Umbra": "ResonanceTile"
+        }
+      },
+      {
+        "id": "power",
+        "action": "deliver_to_site",
+        "after": "stabilizers",
+        "delivery": {"GatePowerCoupler": 2, "ActivationConsole": 1}
+      },
+      {
+        "id": "charge",
+        "action": "draw_grid_energy",
+        "after": "power",
+        "energy_j": 180000000,
+        "max_input_w": 300000,
+        "preserve_on_outage": true
+      },
+      {"id": "open", "action": "manual_activation", "after": "charge", "once": true}
+    ]
+  },
+  "industrial_references": [
+    {
+      "topic": "Bauxite, alumine et électrolyse de l’aluminium",
+      "publisher": "International Aluminium Institute",
+      "url": "https://alustory.international-aluminium.org/mining-refining/"
+    },
+    {
+      "topic": "Rutile et métallurgie du titane",
+      "publisher": "U.S. Geological Survey",
+      "url": "https://pubs.usgs.gov/myb/vol1/2018/myb1-2018-titanium.pdf"
+    },
+    {
+      "topic": "Bobinage des conducteurs niobium-étain avant réaction",
+      "publisher": "CERN",
+      "url": "https://home.cern/all-change-room-c/"
+    }
+  ]
+}

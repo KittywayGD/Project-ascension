@@ -1,40 +1,60 @@
 # Simulation
 
-> État : **V0.1** — horloge à pas fixe, extracteurs, four, coffre, hub, modules, réseau électrique, convoyeurs, simulation hors champ, arbre techno primitif et coûts de construction.
+> État : **V0.1** — horloge à pas fixe, sept ressources, extracteurs, four, machines à recettes (laminoir, assembleur, broyeur), coffre, hub, modules, réseau électrique, convoyeurs, simulation hors champ, arbre techno à branches et coûts de construction.
 
 ## Démarrer une usine (mode normal)
 
-Une nouvelle partie démarre avec **50 plaques de fer** : de quoi poser extracteur, four, générateur, poteau et hub.
+Une nouvelle partie démarre avec **50 plaques de fer** : de quoi poser extracteur, four, brûleur à biomasse, poteau et hub.
 
-1. Pose un **générateur** sur un terrain libre, puis un **poteau** à moins de 10 m : un câble apparaît.
+1. **Récolte** des arbres et des buissons (clic gauche hors construction) : +10 biomasse par arbre, +4 par buisson. Pose un **brûleur à biomasse**, dépose-y la biomasse (E), puis un **poteau** à moins de 10 m : un câble apparaît.
 2. Pose un **extracteur** sur un gisement de fer, relié au réseau (ajoute des poteaux pour faire la distance).
 3. Pose un **four** relié au réseau. Prends le minerai de l'extracteur (E, « Tout prendre ») et dépose-le dans le four : il en fait des plaques.
 4. Pose un **hub** et livre-lui des plaques à la main (« Livrer tout l'inventaire ») : à 50 plaques de fer, les **convoyeurs** se débloquent.
 5. Automatise : convoyeurs de la sortie de l'extracteur (bloc jaune) à l'entrée du four (bloc bleu), puis du four au hub.
+6. Livre 40 plaques de cuivre : le **laminoir** se débloque (fils de cuivre, tiges de fer). Avec ses fils et ses tiges, livre de quoi finir **Assemblage industriel** : l'**assembleur** se débloque, et il se construit avec ce que le laminoir fabrique.
+7. Engrenages et tiges ouvrent les **moteurs électriques**, et les moteurs le **broyeur** : le minerai broyé donne deux fois plus de plaques.
+8. Appuie sur **U** pour consulter les branches. La pierre et le charbon ouvrent la sidérurgie ; l'or ouvre l'électronique avancée ; pétrole et uranium mènent aux chaînes de polymères, de fusion et de calcul quantique.
 
 Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche leur prix et les outils encore verrouillés.
 
 ## Arbre technologique et coûts (`src/simulation/tech.rs`)
 
-- Les **paliers** se débloquent dans l'ordre, avec les livraisons **cumulées** de tous les hubs depuis le début de la partie. La progression n'a pas d'état à elle : elle se déduit des livraisons (sauvegardées).
+- Les **20 recherches** forment un graphe à prérequis. Les livraisons **cumulées** de tous les hubs comptent depuis le début de la partie ; la progression se déduit des livraisons sauvegardées. Une recherche se termine dès que ses prérequis et ses quantités sont remplis.
+- **U** ouvre le graphe en jeu. Chaque carte affiche l'état, les quantités livrées, les recherches parentes et le déblocage.
 
-| Palier | À livrer (cumulé) | Débloque |
-|---|---|---|
-| 0 « Départ » | — | extracteur, générateur, poteau, four, coffre, hub |
-| 1 « Logistique » | 50 plaques de fer | convoyeur |
-| 2 « Accélération » | 50 plaques de cuivre | module de vitesse |
-| 3 « Rendement » | 300 fer + 200 cuivre | module d'efficacité |
-| 4 « Industrie » | 1 000 plaques de fer | (rien pour l'instant) |
+| Recherche | Prérequis | Livrer au hub (cumulé) | Débloque |
+|---|---|---|---|
+| Fondations industrielles | — | — | extracteur, brûleur à biomasse, poteau, four, coffre, hub |
+| Centrale à charbon | Logistique + Laminage | 50 charbons + 50 fils de cuivre | centrale à charbon |
+| Logistique mécanisée | Fondations | 50 plaques de fer | convoyeurs, répartiteur, fusionneur |
+| Laminage et tréfilage | Fondations | 40 plaques de cuivre | laminoir, fils de cuivre, tiges de fer |
+| Taille de la pierre | Fondations | 100 pierres + 80 plaques de fer | fondations, briques de pierre |
+| Assemblage industriel | Logistique + Laminage | 100 plaques de fer + 50 tiges de fer + 100 fils de cuivre | assembleur, engrenages |
+| Composants mécaniques | Assemblage | 40 engrenages + 40 tiges de fer | moteurs électriques, module de vitesse |
+| Broyage du minerai | Mécanique | 10 moteurs électriques + 40 engrenages | broyeur, minerais broyés |
+| Électronique de base | Assemblage | 50 fils de cuivre + 100 plaques de fer | circuits |
+| Chimie du carbone | Assemblage + Pierre | 60 charbons + 30 briques | carbone |
+| Sidérurgie | Mécanique + Carbone | 80 carbones + 300 plaques de fer | plaques d'acier |
+| Métallurgie de l'or | Assemblage + Cuivre | 50 plaques d'or + 100 plaques de cuivre | circuits avancés |
+| Électronique avancée | Or + Électronique | 50 circuits avancés + 100 circuits | module d'efficacité |
+| Prospection pétrolière | Acier + Électronique avancée | 80 pétroles bruts + 50 plaques d'acier | plastique |
+| Polymères industriels | Pétrole + Carbone | 50 plastiques + 100 carbones | batteries |
+| Stockage électrochimique | Polymères + Électronique avancée | 40 batteries + 30 circuits avancés | cellules énergétiques |
+| Enrichissement de l'uranium | Acier + Électronique avancée | 80 plaques d'uranium + 50 circuits avancés | barres de combustible |
+| Ingénierie nucléaire | Enrichissement | 25 barres uranium + 200 plaques d'acier | cœurs nucléaires |
+| Ingénierie de fusion | Nucléaire + Stockage | 10 cœurs nucléaires + 30 cellules | cœurs de fusion |
+| Calcul quantique | Fusion + Électronique avancée | 10 cœurs de fusion + 100 circuits avancés | processeurs quantiques |
 
-- **Prix** (plaques prises dans l'inventaire du joueur) : extracteur 10 fer, générateur 8, four 8, coffre 4, poteau 2, hub 15 ; convoyeur 1 fer par tranche de 2 m ; module de vitesse 5 fer + 10 cuivre ; module d'efficacité 10 fer + 10 cuivre.
+- **Prix** (pris dans l'inventaire du joueur). Le kit de départ se paie en plaques de fer : extracteur 10, brûleur à biomasse 8, four 8, coffre 4, poteau 2, hub 15. Ensuite, **chaque machine se construit avec ce que la précédente fabrique** (un test le vérifie) : laminoir 12 plaques de fer + 6 de cuivre ; assembleur 10 plaques de fer + 10 tiges + 10 fils ; broyeur 10 plaques de fer + 10 engrenages + 4 moteurs ; centrale à charbon 20 plaques de fer + 10 tiges + 20 fils ; fondation 6 pierres ; répartiteur et fusionneur 6 plaques de fer chacun. Convoyeur 1 fer par tranche de 2 m ; module de vitesse 2 moteurs + 5 circuits ; module d'efficacité 5 plaques de fer + 10 circuits.
 - Le paiement est **tout ou rien** : s'il manque une plaque, la pose est refusée (fantôme rouge, motif dans le bandeau).
 - **Démonter rembourse** le prix et rend le contenu de la machine, y compris les convoyeurs et modules qui partent avec un bâtiment. Ce qui ne tient pas dans l'inventaire est perdu, et le bandeau le dit.
+- Le **générateur créatif** (100 kW sans combustible) n'existe qu'en mode créatif. Ceux d'une ancienne partie normale continuent de tourner, mais on n'en construit plus.
 - **Mode créatif** (choisi à la création du monde, toujours actif avec `--demo`) : tout est débloqué et gratuit ; le démontage rend seulement le contenu.
 
 ## Hub de livraison (`src/simulation/hub.rs`)
 
 - Le **hub** accepte tout objet, par convoyeur (entrée à l'arrière) ou à la main (« Livrer tout l'inventaire » dans son panneau). L'objet est **consommé** : il quitte le jeu et est compté.
-- Les livraisons de tous les hubs s'additionnent et font avancer les paliers. Le palier suivant et sa progression sont affichés en haut à droite, avec une notification au déblocage.
+- Les livraisons de tous les hubs s'additionnent et font avancer les recherches. La prochaine recherche accessible est affichée en haut à droite, avec une notification au déblocage.
 - Le hub n'a pas besoin d'énergie. Son voyant est vert quand un convoyeur lui apporte quelque chose.
 
 ## Simulation hors champ (M6)
@@ -47,7 +67,7 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 
 ## Modules (`src/simulation/modules.rs`)
 
-- **Noyau** : l'extracteur et le four ont chacun **2 emplacements** sur le toit. Le générateur, le poteau et le coffre n'en ont pas.
+- **Noyau** : l'extracteur, le four et les machines à recettes (laminoir, assembleur, broyeur) ont chacun **2 emplacements** sur le toit. Le générateur, le poteau et le coffre n'en ont pas.
 - **Pose** : choisis un module dans le menu de construction, puis vise une machine. Le fantôme se place sur l'emplacement libre le plus proche du point visé ; clic gauche pour le fixer.
 - **Retrait** : clic droit sur le module en mode construction, ou bouton « Retirer » dans le panneau de la machine (E). Le contenu de la machine n'est pas touché. Démonter la machine retire ses modules.
 - **Effets** (bonus **additifs**) :
@@ -65,7 +85,8 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 ## Convoyeurs (`src/simulation/logistics.rs`)
 
 - **Point à point** : on clique la sortie d'un bâtiment (bloc jaune), puis l'entrée d'un autre (bloc bleu). Le tapis est droit, mesure de 0,5 à 40 m, et ne doit pas passer sous le terrain.
-- **Ports** : l'extracteur n'a qu'une sortie (à l'avant). Le four a son entrée à l'arrière et sa sortie à l'avant (gueule sur le côté gauche). Le coffre a son entrée à l'arrière et sa sortie à l'avant. Un seul convoyeur par port.
+- **Répartiteur** (1 entrée derrière, 3 sorties devant, à gauche, à droite) et **fusionneur** (3 entrées derrière, à gauche, à droite, 1 sortie devant) : une file de 2 objets, servie **à tour de rôle**. Le répartiteur passe à la sortie suivante après chaque objet et saute une sortie bloquée ; le fusionneur prend ses entrées tour à tour et saute une entrée vide. Le tapis se branche sur la sortie libre la plus proche de son arrivée. Pas d'énergie, pas de filtre (pour l'instant).
+- **Ports** : l'extracteur n'a qu'une sortie (à l'avant). Le four a son entrée à l'arrière et sa sortie à l'avant (gueule sur le côté gauche). Le coffre a son entrée à l'arrière et sa sortie à l'avant. Le laminoir et le broyeur ont une entrée à l'arrière et une sortie à l'avant. L'assembleur a **trois entrées** côte à côte à l'arrière et sa sortie à l'avant ; le tapis se branche sur l'entrée libre la plus proche du point visé. Un seul convoyeur par port.
 - **Vitesse** : 1,5 m/s, avec au moins 1 s d'écart entre deux objets, soit **60 objets/min au maximum**. Un tapis de `L` m contient au plus `⌊L / 1,5⌋ + 1` objets.
 - **Calcul** : chaque objet a un âge entier en ticks ; il arrive quand son âge atteint la durée du trajet. À chaque tick, dans l'ordre des identifiants : les objets avancent, celui du bout est livré si l'entrée l'accepte, puis un objet est pris à la source s'il y a la place.
 - **Conservation** : un objet quitte la source au moment exact où il monte sur le tapis, et n'en descend qu'au moment exact où la destination l'accepte. Si l'entrée est pleine ou refuse l'objet (par exemple une plaque dans un four), le tapis s'accumule en gardant l'écart, puis cesse de prendre. Rien n'est perdu.
@@ -107,16 +128,58 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 
 ## Four
 
-- **Recettes** : minerai de fer → plaque de fer, minerai de cuivre → plaque de cuivre. Chaque recette prend 1 minerai pour 1 plaque, en **2 s** à pleine puissance, et coûte 100 kJ à 50 kW.
+- **Recettes** : minerais de fer et de cuivre → plaques en **2 s** ; minerai d'or → plaque d'or en **3 s** ; minerai d'uranium → plaque d'uranium en **4 s** ; minerai de fer ou de cuivre **broyé** → plaque en **1 s**, à pleine puissance.
 - Le **minerai déposé** choisit la recette. L'entrée et la sortie (50 chacune) ne contiennent qu'un type à la fois : on ne mélange pas, et le cuivre n'est accepté qu'une fois la sortie de plaques de fer vidée.
 - Le minerai n'est **consommé qu'à la fin** d'une fabrication, et une seule fois. Une coupure de courant ou une sortie pleine suspend la fabrication sans la perdre.
-- États : `actif`, `en attente de minerai`, `bloqué (sortie pleine)`, `sans énergie`, `éteint`. Le four ne demande du courant que s'il peut fabriquer.
+- États : `actif`, `en attente d'entrée`, `bloqué (sortie pleine)`, `sans énergie`, `éteint`. Le four ne demande du courant que s'il peut fabriquer.
+
+## Machines à recettes (`Crafter` et `CraftRecipe` dans `src/simulation/production.rs`)
+
+Le **laminoir**, l'**assembleur** et le **broyeur** sont la même machine (`Crafter`) avec une liste de recettes différente. Toutes les recettes sont dans **une seule table** (`CraftRecipe::def`) : machine, ingrédients (3 au plus), produit, durée. Chaque recette a **un seul produit** : pas de sous-produit à trier.
+
+- La **recette se choisit** dans le panneau (E), parmi celles de la machine. Changer de recette rend d'abord au joueur le contenu de la machine ; si l'inventaire est trop plein pour tout reprendre, la recette ne change pas.
+- **Recettes** (à pleine puissance, sans module), calées sur un extracteur normal (30/min) : un broyeur suit un extracteur (60 minerais broyés/min), un four suit un broyeur (60 plaques/min), un laminoir suit un four (30 plaques → 60 fils ou tiges/min).
+
+| Machine | Recette | Ingrédients | Produit | Durée |
+|---|---|---|---|---|
+| Broyeur (60 kW) | Fer broyé | 1 minerai de fer | 2 minerais de fer broyés | 2 s |
+| Broyeur | Cuivre broyé | 1 minerai de cuivre | 2 minerais de cuivre broyés | 2 s |
+| Laminoir (30 kW) | Fil de cuivre | 1 plaque de cuivre | 2 fils | 2 s |
+| Laminoir | Tige de fer | 1 plaque de fer | 2 tiges | 2 s |
+| Assembleur (40 kW) | Engrenage | 2 plaques de fer | 1 engrenage | 4 s |
+| Assembleur | Moteur électrique | 1 engrenage + 2 tiges + 4 fils | 1 moteur | 6 s |
+| Assembleur | Circuit | 1 plaque de fer + 3 fils | 1 circuit | 3 s |
+| Assembleur | Brique de pierre | 2 pierres | 1 brique | 2 s |
+| Assembleur | Carbone | 2 charbons | 1 carbone | 2 s |
+| Assembleur | Plaque d'acier | 2 plaques de fer + 1 carbone | 1 plaque d'acier | 5 s |
+| Assembleur | Plastique | 2 pétroles bruts + 1 carbone | 2 plastiques | 5 s |
+| Assembleur | Circuit avancé | 2 circuits + 1 plaque d'or | 1 circuit avancé | 8 s |
+| Assembleur | Batterie | 2 plaques de cuivre + 1 plastique | 1 batterie | 8 s |
+| Assembleur | Barre de combustible | 2 plaques d'uranium + 1 plaque d'acier | 1 barre | 12 s |
+| Assembleur | Cœur nucléaire | 2 barres + 1 circuit avancé | 1 cœur | 20 s |
+| Assembleur | Cellule énergétique | 2 batteries + 1 circuit avancé | 1 cellule | 18 s |
+| Assembleur | Cœur de fusion | 1 cœur nucléaire + 2 cellules énergétiques | 1 cœur | 30 s |
+| Assembleur | Processeur quantique | 1 cœur de fusion + 2 circuits avancés | 1 processeur | 45 s |
+
+Les recettes verrouillées restent visibles dans le panneau, avec la recherche qui les débloque.
+- **Sauvegardes** : les anciens assembleurs (deux entrées, variante `Assembler`) se chargent comme des machines à recettes à trois entrées. Un assembleur réglé sur le fil de cuivre, qui se fait maintenant au laminoir, perd sa recette au chargement ; son contenu reste à reprendre.
+- Chaque ingrédient a **son entrée** (50 places) ; un objet qui arrive, par tapis ou à la main, va dans l'entrée de son type, quel que soit le port. Un objet que la recette n'utilise pas est refusé : le tapis s'accumule.
+- Les ingrédients ne sont **consommés qu'à la fin** d'une fabrication, tous ensemble. Il faut aussi la place pour le produit entier en sortie (50) : 49 fils ne laissent pas la place pour 2 de plus.
+- La puissance (laminoir 30 kW, assembleur 40 kW, broyeur 60 kW) n'est demandée que si la machine peut fabriquer. États : `actif`, `aucune recette choisie`, `en attente d'entrée`, `bloqué (sortie pleine)`, `sans énergie`, `éteint`.
 
 ## Réseau électrique (`src/simulation/energy.rs`)
 
 - **Unités** : puissance en **watts** (entiers, suffixe `_w`), énergie en joules (`_j`), durées en ticks.
-- **Production** : un générateur allumé fournit 100 kW, sans carburant en V0.
-- **Demande** : un extracteur en marche demande 30 kW, un four 50 kW. Une machine éteinte, pleine ou sans minerai ne demande rien.
+- **Production** : les générateurs à combustible (`src/simulation/generators.rs`) **offrent** leur puissance tant qu'il leur reste du combustible, et n'en brûlent que **ce que le réseau consomme** : chaque tick, `puissance × charge`, où la charge est la part demandée de la puissance offerte du réseau (`PowerGrid::load_of`). Sans machine qui travaille, rien ne brûle. L'unité entamée garde son reste en joules, sauvegarde comprise.
+
+| Générateur | Puissance | Combustible | Énergie par unité | À pleine charge | Pose |
+|---|---|---|---|---|---|
+| Brûleur à biomasse | 80 kW | biomasse (récoltée sur la végétation) | 1,6 MJ | 1 unité / 20 s | n'importe où ; entrée à l'arrière |
+| Centrale à charbon | 200 kW | charbon | 4 MJ | 1 unité / 20 s | au bord de l'eau, dos à la mer ; charbon par l'avant |
+| Générateur créatif | 100 kW | aucun | — | — | mode créatif seulement |
+
+  Réserve de 50 unités, remplie par tapis, à la main (« Déposer du combustible ») ou par glisser-déposer. Un brûleur fait tourner un extracteur et un four ; une centrale, une petite chaîne de laminoir, assembleur et broyeur.
+- **Demande** : un extracteur en marche demande 30 kW, un four 50 kW, un laminoir 30 kW, un assembleur 40 kW, un broyeur 60 kW. Une machine éteinte, pleine ou sans minerai ne demande rien.
 - **Connexions** : un poteau relie tout bâtiment dont le centre est à **10 m** ou moins (machines et autres poteaux). Deux machines ne se relient jamais directement. Les câbles sont visibles.
 - **Réseaux** : composantes connexes du graphe (union-find), recalculées **uniquement à la pose ou au retrait** d'un bâtiment.
 - **Surcharge : satisfaction proportionnelle.** Chaque tick, `p = min(1000, 1000 × produit / demandé)` millièmes, arrondi à l'inférieur. Toutes les machines du réseau tournent à `p`. Exemple : 100 kW pour 110 kW demandés donne `p` = 909, et un extracteur à 30/min produit environ 27/min.
@@ -124,7 +187,7 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 
 ## Objets et inventaire (`src/inventory.rs`)
 
-- Les **ressources** (`ResourceKind`) décrivent les gisements ; les **objets** (`ItemKind`) sont ce qu'on transporte. Un extracteur sur du fer produit du *minerai de fer*. Les produits transformés arriveront en M3.
+- Les **ressources** (`ResourceKind`) sont le fer, le cuivre, l'or, la pierre, le charbon, le pétrole et l'uranium ; les **objets** (`ItemKind`) sont ce qu'on transporte. Les extracteurs produisent les matières brutes, le broyeur double le minerai, le four fond les minerais métalliques, le laminoir et l'assembleur fabriquent les composants.
 - L'inventaire du joueur a 27 cases, avec des piles de 100. Un ajout complète d'abord les piles existantes, puis remplit les cases vides dans l'ordre.
 - **Conservation** : `transfer` retire de la machine exactement ce qu'il ajoute à l'inventaire, jamais plus que la place libre. Le reste attend dans la machine.
 - **Menu ouvert** (Tab, ou E sur un extracteur) : la souris est libre et le joueur immobile, mais la simulation **continue**. Seule la pause (Échap) la fige.
@@ -133,7 +196,9 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 
 - Un extracteur ne se pose **que sur un gisement libre** et **s'aligne sur son centre**. Hors gisement, le fantôme se cale sur une grille de 1 m.
 - **Fondation automatique** : un socle va de 30 cm sous le point le plus bas de l'emprise (3 × 3 m) jusqu'à 5 cm au-dessus du point le plus haut. La machine repose sur ce plateau.
-- La pose est refusée dans l'eau, hors gisement, sur un gisement déjà équipé, sur un rocher ou sur le joueur. Le motif s'affiche dans le bandeau du mode construction.
+- La pose est refusée dans l'eau, hors gisement, sur un gisement déjà équipé, sur un rocher, sur de la végétation (à récolter d'abord) ou sur le joueur.
+- **Fondations** (dalles de 4 × 4 m) : alignées sur une **grille mondiale de 4 m**. Posée sur le terrain, une dalle a son dessus juste au-dessus du point le plus haut de son emprise, arrondi au **demi-mètre** (des dalles voisines tombent au même niveau), avec un pilier jusqu'au sol (8 m au plus) ; elle peut avoir les pieds dans 3 m d'eau. Viser le **côté** d'une dalle pose la suivante dans la case voisine, **au même niveau** (refusé si le relief dépasse) ; viser le **dessus** l'empile, **1 m** plus haut. Un bâtiment visé sur le dessus d'une dalle s'y pose **à plat, sans socle**, à condition d'être entièrement porté par des dalles au même niveau (sinon : « le bâtiment déborde »). Une dalle qui porte quelque chose ne se démonte pas. On monte d'une dalle à sa voisine sans sauter (marche de 55 cm), et on saute (1 m) pour monter dessus depuis le sol.
+- **Centrale à charbon** : sa **prise d'eau** (3 m derrière son centre) doit plonger dans au moins 50 cm d'eau. Elle peut avoir les pieds dans l'eau (3 m de fond au plus sous son centre) : son plateau reste 40 cm au-dessus de la mer, sur des pilotis de 6 m au plus. Des gisements de charbon côtiers sont générés près des rivages pour l'alimenter. Le motif s'affiche dans le bandeau du mode construction.
 - **Rotation** par quarts de tour (R). La sortie, le bloc jaune, regarde vers le nord (-Z) à 0. Elle servira à la logistique en M5.
 - En V0 (mode créatif), la pose est gratuite et le démontage détruit le contenu de la sortie.
 
@@ -141,8 +206,8 @@ Les bâtiments se choisissent dans le **menu de construction** (B), qui affiche 
 
 | Touche | Effet |
 |---|---|
-| T | Vitesse du temps ×1 → ×10 → ×100 (chaque tick fixe exécute N ticks de simulation) |
-| I | +10 dans la machine visée : sortie de l'extracteur, ou minerai de fer en entrée du four |
+| T ou / | Console (builds debug). `/speed 1`, `/speed 10` ou `/speed 100` règle la vitesse (chaque tick fixe exécute N ticks de simulation). `/help` liste les autres commandes |
+| I | +10 dans la machine visée : sortie de l'extracteur, minerai de fer en entrée du four, ou chaque ingrédient de la recette d'une machine à recettes |
 | O | Vide la sortie de la machine visée (pour tester la reprise) |
 
 L'overlay F3 affiche, pour la machine visée, son état, son débit réel et théorique et le contenu de sa sortie. Il affiche aussi le résumé de toutes les machines.

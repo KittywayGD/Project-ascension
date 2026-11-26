@@ -6,6 +6,7 @@
 
 pub mod clock;
 pub mod energy;
+pub mod generators;
 pub mod hub;
 pub mod logistics;
 pub mod modules;
@@ -23,6 +24,8 @@ use clock::TICK_RATE_HZ;
 use sim_world::SimWorld;
 
 /// Multiplicateurs de vitesse proposés par l'outil d'accélération du temps.
+// Réglable seulement depuis la console de développement (`/speed`, builds debug).
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub const SPEEDS: [u32; 3] = [1, 10, 100];
 
 #[derive(Resource, Debug)]
@@ -46,6 +49,7 @@ impl Default for Simulation {
 
 impl Simulation {
     /// Passe à la vitesse suivante (×1 → ×10 → ×100 → ×1).
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub fn cycle_speed(&mut self) {
         let index = SPEEDS.iter().position(|&s| s == self.speed).unwrap_or(0);
         self.speed = SPEEDS[(index + 1) % SPEEDS.len()];
@@ -62,7 +66,11 @@ impl Plugin for SimulationPlugin {
             // Les usines tournent aussi menu ouvert ; seule la pause fige la simulation.
             .add_systems(
                 FixedUpdate,
-                step.run_if(in_state(PlayState::Running).or_else(in_state(PlayState::Menu))),
+                step.run_if(
+                    in_state(PlayState::Running)
+                        .or_else(in_state(PlayState::Menu))
+                        .or_else(in_state(PlayState::Console)),
+                ),
             );
     }
 }

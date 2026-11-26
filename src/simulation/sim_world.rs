@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 
 use super::clock::SimClock;
 use super::energy::{GENERATOR_POWER_W, NetworkStats, PowerGrid, PowerNode};
+use super::generators::{FuelGenerator, GeneratorKind};
 use super::hub::Deliveries;
 use super::logistics::{CONVEYOR_MAX_LENGTH_M, CONVEYOR_MIN_LENGTH_M, Conveyor};
 use super::modules::{MachineStats, Module, ModuleError, ModuleKind};
-use super::production::{Extractor, Furnace};
+use super::production::{Crafter, CrafterKind, Extractor, Furnace, MachineState};
 use crate::inventory::{Inventory, ItemKind};
 use crate::world::deposits::{Deposit, DepositId};
 use serde::{Deserialize, Serialize};
@@ -29,57 +30,160 @@ pub enum BuildingKind {
     Storage,
     Pole,
     Hub,
+    Assembler,
+    Crusher,
+    Mill,
+    BiomassBurner,
+    CoalGenerator,
+    /// Dalle de 4 × 4 m sur laquelle on construit à plat.
+    Foundation,
+    /// Une entrée, trois sorties servies à tour de rôle.
+    Splitter,
+    /// Trois entrées servies à tour de rôle, une sortie.
+    Merger,
 }
 
 impl BuildingKind {
     /// Ordre d'affichage dans le menu de construction.
-    pub const ALL: [BuildingKind; 6] = [
+    pub const ALL: [BuildingKind; 14] = [
         BuildingKind::Extractor,
+        BuildingKind::BiomassBurner,
+        BuildingKind::CoalGenerator,
         BuildingKind::Generator,
         BuildingKind::Furnace,
+        BuildingKind::Crusher,
+        BuildingKind::Mill,
+        BuildingKind::Assembler,
         BuildingKind::Storage,
         BuildingKind::Pole,
         BuildingKind::Hub,
+        BuildingKind::Foundation,
+        BuildingKind::Splitter,
+        BuildingKind::Merger,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
             BuildingKind::Extractor => "Extracteur",
-            BuildingKind::Generator => "Générateur",
+            BuildingKind::Generator => "Générateur créatif",
+            BuildingKind::BiomassBurner => "Brûleur à biomasse",
+            BuildingKind::CoalGenerator => "Centrale à charbon",
+            BuildingKind::Foundation => "Fondation",
+            BuildingKind::Splitter => "Répartiteur",
+            BuildingKind::Merger => "Fusionneur",
             BuildingKind::Furnace => "Four",
             BuildingKind::Storage => "Coffre",
             BuildingKind::Pole => "Poteau électrique",
             BuildingKind::Hub => "Hub de livraison",
+            BuildingKind::Assembler => "Assembleur",
+            BuildingKind::Crusher => "Broyeur",
+            BuildingKind::Mill => "Laminoir",
+        }
+    }
+
+    /// Générateur à combustible correspondant.
+    pub fn fuel_generator(self) -> Option<GeneratorKind> {
+        match self {
+            BuildingKind::BiomassBurner => Some(GeneratorKind::Biomass),
+            BuildingKind::CoalGenerator => Some(GeneratorKind::Coal),
+            _ => None,
+        }
+    }
+
+    /// Machine à recettes correspondante (assembleur, broyeur, laminoir).
+    pub fn crafter(self) -> Option<CrafterKind> {
+        match self {
+            BuildingKind::Assembler => Some(CrafterKind::Assembler),
+            BuildingKind::Crusher => Some(CrafterKind::Crusher),
+            BuildingKind::Mill => Some(CrafterKind::Mill),
+            _ => None,
+        }
+    }
+
+    /// Nombre de sorties où brancher un convoyeur (trois pour le répartiteur).
+    pub fn output_ports(self) -> u8 {
+        match self {
+            BuildingKind::Extractor
+            | BuildingKind::Furnace
+            | BuildingKind::Assembler
+            | BuildingKind::Crusher
+            | BuildingKind::Mill
+            | BuildingKind::Storage
+            | BuildingKind::Merger => 1,
+            BuildingKind::Splitter => ROUTER_PORTS,
+            BuildingKind::Generator
+            | BuildingKind::Pole
+            | BuildingKind::Hub
+            | BuildingKind::BiomassBurner
+            | BuildingKind::CoalGenerator
+            | BuildingKind::Foundation => 0,
         }
     }
 
     /// A-t-il une sortie à laquelle brancher un convoyeur ?
     pub fn has_output(self) -> bool {
-        matches!(
-            self,
-            BuildingKind::Extractor | BuildingKind::Furnace | BuildingKind::Storage
-        )
+        self.output_ports() > 0
+    }
+
+    /// Nombre d'entrées où brancher un convoyeur (une seule, sauf les machines à recettes
+    /// qui en ont une par ingrédient).
+    pub fn input_ports(self) -> u8 {
+        match self {
+            BuildingKind::Furnace
+            | BuildingKind::Storage
+            | BuildingKind::Hub
+            | BuildingKind::BiomassBurner
+            | BuildingKind::CoalGenerator
+            | BuildingKind::Splitter => 1,
+            BuildingKind::Merger => ROUTER_PORTS,
+            BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
+                self.crafter().map_or(1, |c| c.inputs() as u8)
+            }
+            BuildingKind::Extractor
+            | BuildingKind::Generator
+            | BuildingKind::Pole
+            | BuildingKind::Foundation => 0,
+        }
     }
 
     /// A-t-il une entrée qui accepte des objets d'un convoyeur ?
     pub fn has_input(self) -> bool {
-        matches!(
-            self,
-            BuildingKind::Furnace | BuildingKind::Storage | BuildingKind::Hub
-        )
+        self.input_ports() > 0
     }
 
     /// Nombre d'emplacements de module (noyaux de production uniquement).
     pub fn module_slots(self) -> u8 {
         match self {
-            BuildingKind::Extractor | BuildingKind::Furnace => 2,
+            BuildingKind::Extractor
+            | BuildingKind::Furnace
+            | BuildingKind::Assembler
+            | BuildingKind::Crusher
+            | BuildingKind::Mill => 2,
             _ => 0,
         }
     }
 
     /// Fait-il partie du réseau électrique ? (le coffre n'en a pas besoin)
     pub fn is_power_node(self) -> bool {
-        !matches!(self, BuildingKind::Storage | BuildingKind::Hub)
+        !matches!(
+            self,
+            BuildingKind::Storage
+                | BuildingKind::Hub
+                | BuildingKind::Foundation
+                | BuildingKind::Splitter
+                | BuildingKind::Merger
+        )
+    }
+}
+
+impl CrafterKind {
+    /// Bâtiment qui porte cette machine.
+    pub fn building(self) -> BuildingKind {
+        match self {
+            CrafterKind::Assembler => BuildingKind::Assembler,
+            CrafterKind::Crusher => BuildingKind::Crusher,
+            CrafterKind::Mill => BuildingKind::Mill,
+        }
     }
 }
 
@@ -96,11 +200,22 @@ pub struct Generator {
 pub enum Machine {
     Extractor(Extractor),
     Generator(Generator),
+    /// Brûleur à biomasse ou centrale à charbon.
+    FuelGenerator(FuelGenerator),
     Furnace(Furnace),
+    /// Assembleur, broyeur ou laminoir. « Assembler » dans les sauvegardes d'avant.
+    #[serde(alias = "Assembler")]
+    Crafter(Crafter),
     Storage(Inventory),
     Pole,
     /// Hub de livraison : consomme et compte tout ce qu'on lui apporte.
     Hub,
+    /// Fondation : rien à simuler.
+    Foundation,
+    /// Répartiteur : ses sorties sont servies à tour de rôle.
+    Splitter(Router),
+    /// Fusionneur : ses entrées sont servies à tour de rôle.
+    Merger(Router),
 }
 
 impl Machine {
@@ -108,10 +223,29 @@ impl Machine {
         match self {
             Machine::Extractor(_) => BuildingKind::Extractor,
             Machine::Generator(_) => BuildingKind::Generator,
+            Machine::FuelGenerator(g) => match g.kind() {
+                GeneratorKind::Biomass => BuildingKind::BiomassBurner,
+                GeneratorKind::Coal => BuildingKind::CoalGenerator,
+            },
             Machine::Furnace(_) => BuildingKind::Furnace,
+            Machine::Crafter(c) => c.kind().building(),
             Machine::Storage(_) => BuildingKind::Storage,
             Machine::Pole => BuildingKind::Pole,
             Machine::Hub => BuildingKind::Hub,
+            Machine::Foundation => BuildingKind::Foundation,
+            Machine::Splitter(_) => BuildingKind::Splitter,
+            Machine::Merger(_) => BuildingKind::Merger,
+        }
+    }
+
+    /// État des machines de production (`None` pour les autres bâtiments).
+    pub fn state(&self) -> Option<MachineState> {
+        match self {
+            Machine::Extractor(e) => Some(e.state()),
+            Machine::Furnace(f) => Some(f.state()),
+            Machine::Crafter(a) => Some(a.state()),
+            Machine::FuelGenerator(g) => Some(g.state()),
+            _ => None,
         }
     }
 
@@ -126,6 +260,11 @@ impl Machine {
                 let kind = f.output().kind()?;
                 (f.output_mut().take(1) == 1).then_some(kind)
             }
+            Machine::Crafter(a) => {
+                let kind = a.output().kind()?;
+                (a.output_mut().take(1) == 1).then_some(kind)
+            }
+            Machine::Splitter(r) | Machine::Merger(r) => r.take(),
             Machine::Storage(inventory) => {
                 // Dernière case non vide : le coffre se vide « par la fin ».
                 let index = (0..inventory.slots().len())
@@ -142,6 +281,9 @@ impl Machine {
     fn accept_input(&mut self, kind: ItemKind) -> bool {
         match self {
             Machine::Furnace(f) => f.insert(kind, 1) == 1,
+            Machine::Crafter(a) => a.insert(kind, 1) == 1,
+            Machine::FuelGenerator(g) => g.insert(kind, 1) == 1,
+            Machine::Splitter(r) | Machine::Merger(r) => r.accept(kind),
             Machine::Storage(inventory) => inventory.add(kind, 1) == 1,
             Machine::Hub => true,
             _ => false,
@@ -152,8 +294,10 @@ impl Machine {
     fn power_balance(&self) -> (u64, u64) {
         match self {
             Machine::Generator(g) if g.enabled => (GENERATOR_POWER_W, 0),
+            Machine::FuelGenerator(g) => (g.offer_w(), 0),
             Machine::Extractor(e) if e.wants_power() => (0, e.power_demand_w()),
             Machine::Furnace(f) if f.wants_power() => (0, f.power_demand_w()),
+            Machine::Crafter(a) if a.wants_power() => (0, a.power_demand_w()),
             _ => (0, 0),
         }
     }
@@ -163,8 +307,15 @@ impl Machine {
         match self {
             Machine::Extractor(e) => e.enabled,
             Machine::Generator(g) => g.enabled,
+            Machine::FuelGenerator(g) => g.enabled,
             Machine::Furnace(f) => f.enabled,
-            Machine::Storage(_) | Machine::Pole | Machine::Hub => true,
+            Machine::Crafter(a) => a.enabled,
+            Machine::Storage(_)
+            | Machine::Pole
+            | Machine::Hub
+            | Machine::Foundation
+            | Machine::Splitter(_)
+            | Machine::Merger(_) => true,
         }
     }
 
@@ -172,9 +323,80 @@ impl Machine {
         match self {
             Machine::Extractor(e) => e.enabled = on,
             Machine::Generator(g) => g.enabled = on,
+            Machine::FuelGenerator(g) => g.enabled = on,
             Machine::Furnace(f) => f.enabled = on,
-            Machine::Storage(_) | Machine::Pole | Machine::Hub => {}
+            Machine::Crafter(a) => a.enabled = on,
+            Machine::Storage(_)
+            | Machine::Pole
+            | Machine::Hub
+            | Machine::Foundation
+            | Machine::Splitter(_)
+            | Machine::Merger(_) => {}
         }
+    }
+
+    /// Ordre de service des ports d'un répartiteur (sorties) ou d'un fusionneur (entrées) :
+    /// rang du port `port` en partant du prochain à servir. 0 pour les autres bâtiments.
+    fn turn_of(&self, port: u8, outputs: bool) -> u8 {
+        match self {
+            Machine::Splitter(r) if outputs => r.turn_of(port),
+            Machine::Merger(r) if !outputs => r.turn_of(port),
+            _ => port,
+        }
+    }
+
+    /// Le port `port` vient d'être servi : le tour passe au suivant.
+    fn served(&mut self, port: u8, outputs: bool) {
+        match self {
+            Machine::Splitter(r) if outputs => r.served(port),
+            Machine::Merger(r) if !outputs => r.served(port),
+            _ => {}
+        }
+    }
+}
+
+/// Nombre de sorties d'un répartiteur et d'entrées d'un fusionneur.
+pub const ROUTER_PORTS: u8 = 3;
+/// Objets en attente dans un répartiteur ou un fusionneur.
+pub const ROUTER_CAPACITY: usize = 2;
+
+/// Répartiteur ou fusionneur : une petite file, et le port dont c'est le tour.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Router {
+    queue: std::collections::VecDeque<ItemKind>,
+    next: u8,
+    passed_total: u64,
+}
+
+impl Router {
+    pub fn queue(&self) -> impl Iterator<Item = ItemKind> + '_ {
+        self.queue.iter().copied()
+    }
+
+    pub fn passed_total(&self) -> u64 {
+        self.passed_total
+    }
+
+    fn accept(&mut self, kind: ItemKind) -> bool {
+        if self.queue.len() >= ROUTER_CAPACITY {
+            return false;
+        }
+        self.queue.push_back(kind);
+        true
+    }
+
+    fn take(&mut self) -> Option<ItemKind> {
+        let kind = self.queue.pop_front()?;
+        self.passed_total += 1;
+        Some(kind)
+    }
+
+    fn turn_of(&self, port: u8) -> u8 {
+        (port + ROUTER_PORTS - self.next % ROUTER_PORTS) % ROUTER_PORTS
+    }
+
+    fn served(&mut self, port: u8) {
+        self.next = (port + 1) % ROUTER_PORTS;
     }
 }
 
@@ -193,6 +415,7 @@ pub enum ConveyorError {
     SameBuilding,
     NoOutput,
     NoInput,
+    NoSuchInput,
     OutputTaken,
     InputTaken,
     TooShort,
@@ -206,6 +429,7 @@ impl ConveyorError {
             ConveyorError::SameBuilding => "choisis un autre bâtiment comme destination",
             ConveyorError::NoOutput => "ce bâtiment n'a pas de sortie",
             ConveyorError::NoInput => "ce bâtiment n'a pas d'entrée",
+            ConveyorError::NoSuchInput => "ce bâtiment n'a pas cette entrée",
             ConveyorError::OutputTaken => "cette sortie a déjà un convoyeur",
             ConveyorError::InputTaken => "cette entrée a déjà un convoyeur",
             ConveyorError::TooShort => "les deux bâtiments sont trop proches",
@@ -224,7 +448,7 @@ pub struct SimWorld {
     conveyors: BTreeMap<BuildingId, Conveyor>,
     /// Modules fixés sur les machines, même espace d'identifiants.
     modules: BTreeMap<BuildingId, Module>,
-    /// Livraisons cumulées de tous les hubs (paliers de l'arbre techno).
+    /// Livraisons cumulées de tous les hubs (recherches de l'arbre techno).
     deliveries: Deliveries,
     /// Recalculé au chargement (`after_load`) : jamais sauvegardé.
     #[serde(skip)]
@@ -253,25 +477,68 @@ impl SimWorld {
             match &mut building.machine {
                 Machine::Extractor(e) => e.step(now, power),
                 Machine::Furnace(f) => f.step(power),
-                Machine::Generator(_) | Machine::Storage(_) | Machine::Pole | Machine::Hub => {}
+                Machine::Crafter(a) => a.step(power),
+                Machine::FuelGenerator(g) => g.step(self.grid.load_of(*id)),
+                Machine::Generator(_)
+                | Machine::Storage(_)
+                | Machine::Pole
+                | Machine::Hub
+                | Machine::Foundation
+                | Machine::Splitter(_)
+                | Machine::Merger(_) => {}
             }
         }
         for conveyor in self.conveyors.values_mut() {
             conveyor.advance();
-            if let Some(kind) = conveyor.arrived()
-                && let Some(dest) = self.buildings.get_mut(&conveyor.to)
-                && dest.machine.accept_input(kind)
-            {
+        }
+        // Livraisons, groupées par destination ; un fusionneur sert ses entrées à tour de
+        // rôle, les autres bâtiments dans l'ordre des convoyeurs.
+        let mut arrivals: Vec<(BuildingId, u8, BuildingId)> = self
+            .conveyors
+            .iter()
+            .filter(|(_, c)| c.arrived().is_some())
+            .filter_map(|(id, c)| {
+                let turn = self.buildings.get(&c.to)?.machine.turn_of(c.to_port, false);
+                Some((c.to, turn, *id))
+            })
+            .collect();
+        arrivals.sort();
+        for (dest_id, _, id) in arrivals {
+            let conveyor = self.conveyors.get_mut(&id).expect("convoyeur listé");
+            let (Some(kind), Some(dest)) = (conveyor.arrived(), self.buildings.get_mut(&dest_id))
+            else {
+                continue;
+            };
+            if dest.machine.accept_input(kind) {
                 conveyor.deliver();
+                dest.machine.served(conveyor.to_port, false);
                 if dest.machine.kind() == BuildingKind::Hub {
                     self.deliveries.record(kind, 1, now);
                 }
             }
-            if conveyor.can_load()
-                && let Some(source) = self.buildings.get_mut(&conveyor.from)
+        }
+        // Chargements, groupés par source ; un répartiteur sert ses sorties à tour de rôle.
+        let mut departures: Vec<(BuildingId, u8, BuildingId)> = self
+            .conveyors
+            .iter()
+            .filter(|(_, c)| c.can_load())
+            .filter_map(|(id, c)| {
+                let turn = self
+                    .buildings
+                    .get(&c.from)?
+                    .machine
+                    .turn_of(c.from_port, true);
+                Some((c.from, turn, *id))
+            })
+            .collect();
+        departures.sort();
+        for (source_id, _, id) in departures {
+            let conveyor = self.conveyors.get_mut(&id).expect("convoyeur listé");
+            if let Some(source) = self.buildings.get_mut(&source_id)
                 && let Some(kind) = source.machine.take_output()
             {
                 conveyor.load(kind);
+                source.machine.served(conveyor.from_port, true);
             }
         }
     }
@@ -299,10 +566,19 @@ impl SimWorld {
         let machine = match kind {
             BuildingKind::Extractor => return None, // il faut un gisement
             BuildingKind::Generator => Machine::Generator(Generator { enabled: true }),
+            BuildingKind::BiomassBurner | BuildingKind::CoalGenerator => {
+                Machine::FuelGenerator(FuelGenerator::new(kind.fuel_generator()?))
+            }
             BuildingKind::Furnace => Machine::Furnace(Furnace::default()),
+            BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
+                Machine::Crafter(Crafter::new(kind.crafter()?))
+            }
             BuildingKind::Storage => Machine::Storage(Inventory::new(STORAGE_SLOTS)),
             BuildingKind::Pole => Machine::Pole,
             BuildingKind::Hub => Machine::Hub,
+            BuildingKind::Foundation => Machine::Foundation,
+            BuildingKind::Splitter => Machine::Splitter(Router::default()),
+            BuildingKind::Merger => Machine::Merger(Router::default()),
         };
         Some(self.add(x, z, machine))
     }
@@ -401,6 +677,7 @@ impl SimWorld {
         match self.buildings.get_mut(&host).map(|b| &mut b.machine) {
             Some(Machine::Extractor(e)) => e.stats = stats,
             Some(Machine::Furnace(f)) => f.stats = stats,
+            Some(Machine::Crafter(a)) => a.stats = stats,
             _ => {}
         }
     }
@@ -410,15 +687,18 @@ impl SimWorld {
         match self.buildings.get(&host).map(|b| &b.machine) {
             Some(Machine::Extractor(e)) => e.stats,
             Some(Machine::Furnace(f)) => f.stats,
+            Some(Machine::Crafter(a)) => a.stats,
             _ => MachineStats::BASE,
         }
     }
 
-    /// Vérifie qu'un convoyeur peut relier la sortie de `from` à l'entrée de `to`.
+    /// Vérifie qu'un convoyeur peut relier la sortie de `from` à l'entrée `to_port` de `to`.
     pub fn check_conveyor(
         &self,
         from: BuildingId,
+        from_port: u8,
         to: BuildingId,
+        to_port: u8,
         length_m: f32,
     ) -> Result<(), ConveyorError> {
         let (Some(source), Some(dest)) = (self.buildings.get(&from), self.buildings.get(&to))
@@ -427,13 +707,15 @@ impl SimWorld {
         };
         if from == to {
             Err(ConveyorError::SameBuilding)
-        } else if !source.machine.kind().has_output() {
+        } else if from_port >= source.machine.kind().output_ports() {
             Err(ConveyorError::NoOutput)
         } else if !dest.machine.kind().has_input() {
             Err(ConveyorError::NoInput)
-        } else if self.conveyors.values().any(|c| c.from == from) {
+        } else if to_port >= dest.machine.kind().input_ports() {
+            Err(ConveyorError::NoSuchInput)
+        } else if !self.output_port_free(from, from_port) {
             Err(ConveyorError::OutputTaken)
-        } else if self.conveyors.values().any(|c| c.to == to) {
+        } else if !self.input_free(to, to_port) {
             Err(ConveyorError::InputTaken)
         } else if length_m < CONVEYOR_MIN_LENGTH_M {
             Err(ConveyorError::TooShort)
@@ -444,28 +726,48 @@ impl SimWorld {
         }
     }
 
-    /// La sortie de ce bâtiment est-elle libre pour un nouveau convoyeur ?
+    /// Ce bâtiment a-t-il une sortie libre pour un nouveau convoyeur ?
     pub fn output_free(&self, id: BuildingId) -> Result<(), ConveyorError> {
         let building = self.buildings.get(&id).ok_or(ConveyorError::Missing)?;
-        if !building.machine.kind().has_output() {
+        let outputs = building.machine.kind().output_ports();
+        if outputs == 0 {
             Err(ConveyorError::NoOutput)
-        } else if self.conveyors.values().any(|c| c.from == id) {
+        } else if (0..outputs).all(|port| !self.output_port_free(id, port)) {
             Err(ConveyorError::OutputTaken)
         } else {
             Ok(())
         }
     }
 
+    /// Aucun convoyeur ne part-il de la sortie `port` de ce bâtiment ?
+    pub fn output_port_free(&self, id: BuildingId, port: u8) -> bool {
+        !self
+            .conveyors
+            .values()
+            .any(|c| c.from == id && c.from_port == port)
+    }
+
+    /// Aucun convoyeur n'arrive-t-il sur l'entrée `port` de ce bâtiment ?
+    pub fn input_free(&self, id: BuildingId, port: u8) -> bool {
+        !self
+            .conveyors
+            .values()
+            .any(|c| c.to == id && c.to_port == port)
+    }
+
     pub fn add_conveyor(
         &mut self,
         from: BuildingId,
+        from_port: u8,
         to: BuildingId,
+        to_port: u8,
         length_m: f32,
     ) -> Result<BuildingId, ConveyorError> {
-        self.check_conveyor(from, to, length_m)?;
+        self.check_conveyor(from, from_port, to, to_port, length_m)?;
         let id = BuildingId(self.next_building);
         self.next_building += 1;
-        self.conveyors.insert(id, Conveyor::new(from, to, length_m));
+        self.conveyors
+            .insert(id, Conveyor::new(from, from_port, to, to_port, length_m));
         Ok(id)
     }
 
@@ -484,6 +786,11 @@ impl SimWorld {
 
     /// À appeler après un chargement : recalcule ce qui n'est pas sauvegardé (réseaux).
     pub fn after_load(&mut self) {
+        for building in self.buildings.values_mut() {
+            if let Machine::Crafter(c) = &mut building.machine {
+                c.drop_foreign_recipe();
+            }
+        }
         self.rebuild_grid();
     }
 
@@ -524,9 +831,18 @@ impl SimWorld {
         }
     }
 
+    #[cfg(test)]
     pub fn furnace(&self, id: BuildingId) -> Option<&Furnace> {
         match &self.buildings.get(&id)?.machine {
             Machine::Furnace(f) => Some(f),
+            _ => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub fn crafter_mut(&mut self, id: BuildingId) -> Option<&mut Crafter> {
+        match &mut self.buildings.get_mut(&id)?.machine {
+            Machine::Crafter(a) => Some(a),
             _ => None,
         }
     }
@@ -731,8 +1047,8 @@ mod tests {
         // Le four (au sud du poteau) est relié au réseau ; le coffre n'en a pas besoin.
         let furnace = sim.add_building(BuildingKind::Furnace, 5.0, 6.0).unwrap();
         let storage = sim.add_building(BuildingKind::Storage, 5.0, 14.0).unwrap();
-        sim.add_conveyor(extractor, furnace, 8.0).unwrap();
-        sim.add_conveyor(furnace, storage, 8.0).unwrap();
+        sim.add_conveyor(extractor, 0, furnace, 0, 8.0).unwrap();
+        sim.add_conveyor(furnace, 0, storage, 0, 8.0).unwrap();
 
         run(&mut sim, 5 * TICKS_PER_MINUTE);
         // 30 minerais/min pendant 5 min, moins ce qui est encore en route.
@@ -758,37 +1074,257 @@ mod tests {
         let furnace = sim.add_building(BuildingKind::Furnace, 5.0, 6.0).unwrap();
         let storage = sim.add_building(BuildingKind::Storage, 5.0, 14.0).unwrap();
         assert_eq!(
-            sim.check_conveyor(generator, furnace, 5.0),
+            sim.check_conveyor(generator, 0, furnace, 0, 5.0),
             Err(ConveyorError::NoOutput)
         );
         assert_eq!(
-            sim.check_conveyor(extractor, pole, 5.0),
+            sim.check_conveyor(extractor, 0, pole, 0, 5.0),
             Err(ConveyorError::NoInput)
         );
         assert_eq!(
-            sim.check_conveyor(furnace, furnace, 5.0),
+            sim.check_conveyor(furnace, 0, furnace, 0, 5.0),
             Err(ConveyorError::SameBuilding)
         );
         assert_eq!(
-            sim.check_conveyor(extractor, furnace, 60.0),
+            sim.check_conveyor(extractor, 0, furnace, 0, 60.0),
             Err(ConveyorError::TooLong)
         );
-        sim.add_conveyor(extractor, furnace, 8.0).unwrap();
+        sim.add_conveyor(extractor, 0, furnace, 0, 8.0).unwrap();
         assert_eq!(
-            sim.check_conveyor(extractor, storage, 8.0),
+            sim.check_conveyor(extractor, 0, storage, 0, 8.0),
             Err(ConveyorError::OutputTaken)
         );
         assert_eq!(
-            sim.check_conveyor(storage, furnace, 8.0),
+            sim.check_conveyor(storage, 0, furnace, 0, 8.0),
             Err(ConveyorError::InputTaken)
         );
+    }
+
+    fn chest_count(sim: &SimWorld, chest: BuildingId) -> u32 {
+        match &sim.building(chest).unwrap().machine {
+            Machine::Storage(inventory) => {
+                inventory.slots().iter().flatten().map(|s| s.count).sum()
+            }
+            _ => 0,
+        }
+    }
+
+    /// Un extracteur (30/min) dans un répartiteur : trois coffres reçoivent chacun un tiers.
+    #[test]
+    fn splitter_shares_a_belt_in_turn() {
+        let (mut sim, _, _, extractor) = powered_extractor();
+        let splitter = sim.add_building(BuildingKind::Splitter, 10.0, 8.0).unwrap();
+        let chests: Vec<BuildingId> = [4.0, 10.0, 16.0]
+            .iter()
+            .map(|&x| sim.add_building(BuildingKind::Storage, x, 16.0).unwrap())
+            .collect();
+        sim.add_conveyor(extractor, 0, splitter, 0, 8.0).unwrap();
+        for (port, &chest) in chests.iter().enumerate() {
+            sim.add_conveyor(splitter, port as u8, chest, 0, 8.0)
+                .unwrap();
+        }
+        // Trois sorties, trois tapis : plus de place.
+        let spare = sim.add_building(BuildingKind::Storage, 10.0, 24.0).unwrap();
+        assert_eq!(sim.output_free(splitter), Err(ConveyorError::OutputTaken));
+        assert_eq!(
+            sim.check_conveyor(splitter, 3, spare, 0, 8.0),
+            Err(ConveyorError::NoOutput)
+        );
+
+        run(&mut sim, 3 * TICKS_PER_MINUTE);
+        let counts: Vec<u32> = chests.iter().map(|&c| chest_count(&sim, c)).collect();
+        let total: u32 = counts.iter().sum();
+        assert!(total >= 80, "{counts:?}");
+        let (lo, hi) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
+        assert!(hi - lo <= 1, "partage inégal : {counts:?}");
+    }
+
+    /// Une sortie bloquée (coffre plein) est sautée : le reste passe par les autres.
+    #[test]
+    fn splitter_skips_a_blocked_output() {
+        let (mut sim, _, _, extractor) = powered_extractor();
+        let splitter = sim.add_building(BuildingKind::Splitter, 10.0, 8.0).unwrap();
+        let full = sim.add_building(BuildingKind::Storage, 4.0, 16.0).unwrap();
+        let open = sim.add_building(BuildingKind::Storage, 16.0, 16.0).unwrap();
+        if let Some(Machine::Storage(inventory)) = sim.building_mut(full).map(|b| &mut b.machine) {
+            for _ in 0..STORAGE_SLOTS {
+                inventory.add(ItemKind::Circuit, 100);
+            }
+        }
+        sim.add_conveyor(extractor, 0, splitter, 0, 8.0).unwrap();
+        sim.add_conveyor(splitter, 1, full, 0, 8.0).unwrap();
+        sim.add_conveyor(splitter, 2, open, 0, 8.0).unwrap();
+        run(&mut sim, 3 * TICKS_PER_MINUTE);
+        // Le tapis bloqué garde ses quelques objets ; tout le reste arrive dans l'autre coffre.
+        assert!(chest_count(&sim, open) >= 70, "{}", chest_count(&sim, open));
+        assert_eq!(
+            sim.extractor(extractor).unwrap().state(),
+            MachineState::Active,
+            "l'extracteur ne se bloque pas"
+        );
+    }
+
+    /// Deux coffres pleins dans un fusionneur : ils se vident à parts égales, à 60/min.
+    #[test]
+    fn merger_takes_its_inputs_in_turn() {
+        let mut sim = SimWorld::default();
+        let left = sim.add_building(BuildingKind::Storage, 0.0, 0.0).unwrap();
+        let right = sim.add_building(BuildingKind::Storage, 10.0, 0.0).unwrap();
+        let merger = sim.add_building(BuildingKind::Merger, 5.0, 8.0).unwrap();
+        let sink = sim.add_building(BuildingKind::Storage, 5.0, 16.0).unwrap();
+        for (chest, kind) in [(left, ItemKind::IronPlate), (right, ItemKind::CopperPlate)] {
+            if let Some(Machine::Storage(inventory)) =
+                sim.building_mut(chest).map(|b| &mut b.machine)
+            {
+                inventory.add(kind, 500);
+            }
+        }
+        sim.add_conveyor(left, 0, merger, 1, 8.0).unwrap();
+        sim.add_conveyor(right, 0, merger, 2, 8.0).unwrap();
+        assert_eq!(
+            sim.check_conveyor(sink, 0, merger, 1, 8.0),
+            Err(ConveyorError::InputTaken)
+        );
+        sim.add_conveyor(merger, 0, sink, 0, 8.0).unwrap();
+        run(&mut sim, 2 * TICKS_PER_MINUTE);
+        let iron = 500 - chest_count(&sim, left);
+        let copper = 500 - chest_count(&sim, right);
+        let arrived = chest_count(&sim, sink);
+        // Un seul tapis de sortie : 60/min au plus, moins la mise en route.
+        assert!((100..=120).contains(&arrived), "{arrived} arrivés");
+        assert!(iron.abs_diff(copper) <= 3, "fer {iron}, cuivre {copper}");
+    }
+
+    #[test]
+    fn machines_saved_as_assembler_load_as_crafters() {
+        let text = "Assembler((enabled:true,stats:(speed_percent:100,power_percent:100),recipe:Some(Gear),inputs:((stack:None,capacity:50),(stack:None,capacity:50)),output:(stack:None,capacity:50),progress:0,state:NoRecipe,crafted_total:0))";
+        let machine: Machine = ron::from_str(text).unwrap();
+        assert_eq!(machine.kind(), BuildingKind::Assembler);
+        let again: Machine = ron::from_str(&ron::ser::to_string(&machine).unwrap()).unwrap();
+        assert_eq!(again.kind(), BuildingKind::Assembler);
+    }
+
+    /// Extracteur → broyeur → four : deux fois plus de plaques qu'avec le four seul.
+    #[test]
+    fn crushing_line_doubles_the_plates() {
+        use crate::simulation::production::CraftRecipe;
+        let (mut sim, _, _, extractor) = powered_extractor();
+        // Extracteur 30 kW + broyeur 60 kW + four 50 kW : il faut deux générateurs.
+        sim.add_building(BuildingKind::Generator, 0.0, -5.0)
+            .unwrap();
+        let crusher = sim.add_building(BuildingKind::Crusher, 8.0, 6.0).unwrap();
+        let furnace = sim.add_building(BuildingKind::Furnace, 2.0, 7.0).unwrap();
+        let chest = sim.add_building(BuildingKind::Storage, 2.0, 14.0).unwrap();
+        assert_eq!(BuildingKind::Crusher.input_ports(), 1);
+        assert!(
+            sim.crafter_mut(crusher)
+                .unwrap()
+                .set_recipe(CraftRecipe::CrushIron)
+        );
+        sim.add_conveyor(extractor, 0, crusher, 0, 8.0).unwrap();
+        sim.add_conveyor(crusher, 0, furnace, 0, 8.0).unwrap();
+        sim.add_conveyor(furnace, 0, chest, 0, 8.0).unwrap();
+
+        run(&mut sim, 3 * TICKS_PER_MINUTE);
+        let ore = sim.extractor(extractor).unwrap().produced_total();
+        let plates = sim.furnace(furnace).unwrap().crafted_total();
+        assert_eq!(ore, 90);
+        // 60 plaques/min en régime établi, moins la mise en route des tapis.
+        assert!(
+            (150..=180).contains(&plates),
+            "{plates} plaques pour {ore} minerais"
+        );
+        assert!(plates <= 2 * ore);
+    }
+
+    /// Un assembleur de circuits nourri par deux tapis, un par entrée.
+    #[test]
+    fn assembler_takes_one_conveyor_per_input() {
+        use crate::simulation::production::CraftRecipe;
+        let (mut sim, ..) = powered_extractor();
+        let assembler = sim.add_building(BuildingKind::Assembler, 5.0, 6.0).unwrap();
+        let plates = sim.add_building(BuildingKind::Storage, 0.0, 14.0).unwrap();
+        let wires = sim.add_building(BuildingKind::Storage, 10.0, 14.0).unwrap();
+        let spare = sim.add_building(BuildingKind::Storage, 5.0, 20.0).unwrap();
+        for (chest, kind) in [(plates, ItemKind::IronPlate), (wires, ItemKind::CopperWire)] {
+            let Some(Machine::Storage(inventory)) = sim.building_mut(chest).map(|b| &mut b.machine)
+            else {
+                panic!("pas un coffre");
+            };
+            inventory.add(kind, 100);
+        }
+        assert!(
+            sim.crafter_mut(assembler)
+                .unwrap()
+                .set_recipe(CraftRecipe::Circuit)
+        );
+
+        // Le fil arrive sur l'entrée 0 : chaque ingrédient trouve son entrée tout seul.
+        sim.add_conveyor(wires, 0, assembler, 0, 8.0).unwrap();
+        assert_eq!(
+            sim.check_conveyor(spare, 0, assembler, 0, 8.0),
+            Err(ConveyorError::InputTaken)
+        );
+        assert_eq!(
+            sim.check_conveyor(spare, 0, assembler, 3, 8.0),
+            Err(ConveyorError::NoSuchInput)
+        );
+        sim.add_conveyor(plates, 0, assembler, 1, 8.0).unwrap();
+
+        run(&mut sim, TICKS_PER_MINUTE);
+        let Some(Machine::Crafter(a)) = sim.building(assembler).map(|b| &b.machine) else {
+            panic!("pas un assembleur");
+        };
+        // 20 circuits/min au plus, moins la mise en route des tapis.
+        let circuits = a.output().count();
+        assert!((15..=20).contains(&circuits), "{circuits} circuits");
+        // Conservation : chaque circuit a pris 1 plaque et 3 fils.
+        let left = |chest, kind| match &sim.building(chest).unwrap().machine {
+            Machine::Storage(inventory) => inventory.count(kind),
+            _ => 0,
+        };
+        let on_belts = |kind| -> u32 {
+            sim.conveyors()
+                .flat_map(|(_, c)| c.items())
+                .filter(|(k, _)| *k == kind)
+                .count() as u32
+        };
+        let waiting = |kind| {
+            a.input_index_of(kind)
+                .map_or(0, |i| a.input(i).unwrap().count())
+        };
+        assert_eq!(
+            left(plates, ItemKind::IronPlate)
+                + on_belts(ItemKind::IronPlate)
+                + waiting(ItemKind::IronPlate)
+                + circuits,
+            100
+        );
+        assert_eq!(
+            left(wires, ItemKind::CopperWire)
+                + on_belts(ItemKind::CopperWire)
+                + waiting(ItemKind::CopperWire)
+                + 3 * circuits,
+            100
+        );
+    }
+
+    #[test]
+    fn single_input_buildings_have_only_port_zero() {
+        let (mut sim, _, _, extractor) = powered_extractor();
+        let furnace = sim.add_building(BuildingKind::Furnace, 5.0, 6.0).unwrap();
+        assert_eq!(
+            sim.check_conveyor(extractor, 0, furnace, 1, 8.0),
+            Err(ConveyorError::NoSuchInput)
+        );
+        assert!(sim.check_conveyor(extractor, 0, furnace, 0, 8.0).is_ok());
     }
 
     #[test]
     fn removing_a_building_removes_its_conveyors() {
         let (mut sim, _, _, extractor) = powered_extractor();
         let storage = sim.add_building(BuildingKind::Storage, 5.0, 14.0).unwrap();
-        let belt = sim.add_conveyor(extractor, storage, 8.0).unwrap();
+        let belt = sim.add_conveyor(extractor, 0, storage, 0, 8.0).unwrap();
         sim.remove(storage);
         assert!(sim.conveyor(belt).is_none());
         assert!(sim.output_free(extractor).is_ok());
@@ -861,7 +1397,7 @@ mod tests {
     fn hub_counts_what_conveyors_bring() {
         let (mut sim, _, _, extractor) = powered_extractor();
         let hub = sim.add_building(BuildingKind::Hub, 5.0, 14.0).unwrap();
-        sim.add_conveyor(extractor, hub, 8.0).unwrap();
+        sim.add_conveyor(extractor, 0, hub, 0, 8.0).unwrap();
         assert!(
             sim.network_stats(hub).is_none(),
             "le hub n'a pas besoin d'énergie"
@@ -905,7 +1441,7 @@ mod tests {
             let f = sim
                 .add_building(BuildingKind::Furnace, x + 5.0, z + 6.0)
                 .unwrap();
-            sim.add_conveyor(e, f, 7.0).unwrap();
+            sim.add_conveyor(e, 0, f, 0, 7.0).unwrap();
         }
         let setup = setup.elapsed();
         let ticks = TICKS_PER_MINUTE;

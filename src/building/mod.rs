@@ -8,10 +8,14 @@
 pub mod placement;
 
 use std::collections::HashMap;
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
+use bevy::world_serialization::WorldInstanceReady;
 
 use crate::app::PlayState;
 use crate::game::GameSession;
@@ -23,24 +27,58 @@ use crate::player::{PLAYER_RADIUS, Player};
 use crate::settings::Settings;
 use crate::simulation::Simulation;
 use crate::simulation::energy::{GENERATOR_POWER_W, POLE_RANGE_M};
+use crate::simulation::generators::{BIOMASS_BURNER_POWER_W, COAL_GENERATOR_POWER_W};
 use crate::simulation::logistics::{
     CONVEYOR_MAX_LENGTH_M, CONVEYOR_SPEED_MPS, conveyor_max_rate_per_min,
 };
 use crate::simulation::modules::ModuleKind;
 use crate::simulation::production::{
-    EXTRACTOR_POWER_W, FURNACE_POWER_W, MachineState, extractor_rate_per_min,
+    ASSEMBLER_POWER_W, CRUSHER_POWER_W, EXTRACTOR_POWER_W, FURNACE_POWER_W, MILL_POWER_W,
+    MachineState, extractor_rate_per_min,
 };
 use crate::simulation::sim_world::{BuildingId, BuildingKind, Machine, STORAGE_SLOTS, SimWorld};
 use crate::simulation::tech::{
-    self, Cost, TIERS, Unlock, building_cost, conveyor_cost, describe, is_unlocked, module_cost,
-    tier_of,
+    self, Cost, Unlock, building_cost, conveyor_cost, describe, is_unlocked, module_cost,
+    technology_for_unlock,
 };
 use crate::world::sky::GLOW;
-use crate::world::{Deposits, Rocks, Terrain};
+use crate::world::{Deposits, Plants, Rocks, Terrain};
 use placement::{
     ConveyorPreview, MODULE_HALF, ModulePreview, PlacedBuilding, PlacedBuildings, PlacementContext,
     PlacementPreview, dims, preview, preview_conveyor, preview_module,
 };
+
+/// Onglets du menu de construction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BuildCategory {
+    #[default]
+    Production,
+    Energy,
+    Logistics,
+    Modules,
+    /// Fondations, murs, escaliers… : rien encore, l'onglet les attend.
+    Foundations,
+}
+
+impl BuildCategory {
+    pub const ALL: [BuildCategory; 5] = [
+        BuildCategory::Production,
+        BuildCategory::Energy,
+        BuildCategory::Logistics,
+        BuildCategory::Modules,
+        BuildCategory::Foundations,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            BuildCategory::Production => "Production",
+            BuildCategory::Energy => "Énergie",
+            BuildCategory::Logistics => "Logistique",
+            BuildCategory::Modules => "Modules",
+            BuildCategory::Foundations => "Fondations",
+        }
+    }
+}
 
 /// Outil de construction choisi dans le menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,20 +89,52 @@ pub enum BuildTool {
 }
 
 impl BuildTool {
-    /// Ordre d'affichage dans le menu de construction.
-    pub const ALL: [BuildTool; 9] = [
+    /// Ordre d'affichage dans le menu de construction (regroupé par onglet).
+    pub const ALL: [BuildTool; 17] = [
         BuildTool::Building(BuildingKind::Extractor),
-        BuildTool::Building(BuildingKind::Generator),
         BuildTool::Building(BuildingKind::Furnace),
-        BuildTool::Building(BuildingKind::Storage),
+        BuildTool::Building(BuildingKind::Mill),
+        BuildTool::Building(BuildingKind::Assembler),
+        BuildTool::Building(BuildingKind::Crusher),
+        BuildTool::Building(BuildingKind::BiomassBurner),
+        BuildTool::Building(BuildingKind::CoalGenerator),
         BuildTool::Building(BuildingKind::Pole),
-        BuildTool::Building(BuildingKind::Hub),
+        BuildTool::Building(BuildingKind::Generator),
         BuildTool::Conveyor,
+        BuildTool::Building(BuildingKind::Splitter),
+        BuildTool::Building(BuildingKind::Merger),
+        BuildTool::Building(BuildingKind::Storage),
+        BuildTool::Building(BuildingKind::Hub),
         BuildTool::Module(ModuleKind::Speed),
         BuildTool::Module(ModuleKind::Efficiency),
+        BuildTool::Building(BuildingKind::Foundation),
     ];
 
-    /// Ce que le palier doit débloquer pour pouvoir utiliser cet outil.
+    /// Onglet du menu de construction.
+    pub fn category(self) -> BuildCategory {
+        match self {
+            BuildTool::Building(kind) => match kind {
+                BuildingKind::Extractor
+                | BuildingKind::Furnace
+                | BuildingKind::Mill
+                | BuildingKind::Assembler
+                | BuildingKind::Crusher => BuildCategory::Production,
+                BuildingKind::BiomassBurner
+                | BuildingKind::CoalGenerator
+                | BuildingKind::Generator
+                | BuildingKind::Pole => BuildCategory::Energy,
+                BuildingKind::Storage
+                | BuildingKind::Hub
+                | BuildingKind::Splitter
+                | BuildingKind::Merger => BuildCategory::Logistics,
+                BuildingKind::Foundation => BuildCategory::Foundations,
+            },
+            BuildTool::Conveyor => BuildCategory::Logistics,
+            BuildTool::Module(_) => BuildCategory::Modules,
+        }
+    }
+
+    /// Technologie qui doit débloquer cet outil.
     pub fn unlock(self) -> Unlock {
         match self {
             BuildTool::Building(kind) => Unlock::Building(kind),
@@ -88,16 +158,38 @@ impl BuildTool {
         if is_unlocked(unlock, sim.world.deliveries(), creative) {
             return None;
         }
-        let tier = &TIERS[tier_of(unlock)];
-        let needs: Vec<String> = tier
+        if tech::creative_only(unlock) {
+            return Some("réservé au mode créatif".to_string());
+        }
+        let Some(technology) = technology_for_unlock(unlock) else {
+            return Some("verrouillé : technologie inconnue".to_string());
+        };
+        let deliveries = sim.world.deliveries();
+        let needs: Vec<String> = technology
             .requires
             .iter()
-            .map(|&(kind, amount)| kind.quantity(amount as u32))
+            .filter_map(|&(kind, amount)| {
+                let missing = amount.saturating_sub(deliveries.total(kind));
+                (missing > 0).then(|| kind.quantity(missing.min(u64::from(u32::MAX)) as u32))
+            })
             .collect();
+        let parents: Vec<&str> = technology
+            .parents
+            .iter()
+            .filter(|&&id| !tech::is_researched(id, deliveries, creative))
+            .map(|&id| tech::technology(id).name)
+            .collect();
+        let mut reasons = Vec::new();
+        if !parents.is_empty() {
+            reasons.push(format!("prérequis : {}", parents.join(" + ")));
+        }
+        if !needs.is_empty() {
+            reasons.push(format!("livrer {}", needs.join(" et ")));
+        }
         Some(format!(
-            "verrouillé : palier « {} » (livrer {} au hub)",
-            tier.name,
-            needs.join(" et ")
+            "verrouillé : « {} » ({})",
+            technology.name,
+            reasons.join(" · ")
         ))
     }
 
@@ -117,14 +209,40 @@ impl BuildTool {
                 EXTRACTOR_POWER_W / 1000
             ),
             BuildTool::Building(BuildingKind::Generator) => {
-                format!("+{} kW", GENERATOR_POWER_W / 1000)
+                format!("+{} kW · sans combustible", GENERATOR_POWER_W / 1000)
             }
+            BuildTool::Building(BuildingKind::BiomassBurner) => format!(
+                "+{} kW · 1 biomasse / 20 s à fond",
+                BIOMASS_BURNER_POWER_W / 1000
+            ),
+            BuildTool::Building(BuildingKind::CoalGenerator) => format!(
+                "+{} kW · 1 charbon / 20 s à fond · eau",
+                COAL_GENERATOR_POWER_W / 1000
+            ),
             BuildTool::Building(BuildingKind::Furnace) => {
-                format!("{} kW · 1 plaque / 2 s", FURNACE_POWER_W / 1000)
+                format!("{} kW · 1 plaque / 2 s (1 s broyé)", FURNACE_POWER_W / 1000)
+            }
+            BuildTool::Building(BuildingKind::Assembler) => {
+                format!("{} kW · 3 entrées", ASSEMBLER_POWER_W / 1000)
+            }
+            BuildTool::Building(BuildingKind::Crusher) => {
+                format!("{} kW · 1 minerai → 2 broyés", CRUSHER_POWER_W / 1000)
+            }
+            BuildTool::Building(BuildingKind::Mill) => {
+                format!("{} kW · 1 plaque → 2 fils ou tiges", MILL_POWER_W / 1000)
             }
             BuildTool::Building(BuildingKind::Storage) => format!("{STORAGE_SLOTS} cases"),
+            BuildTool::Building(BuildingKind::Foundation) => {
+                "dalle 4 × 4 m · empilable par 1 m".to_string()
+            }
+            BuildTool::Building(BuildingKind::Splitter) => {
+                "1 entrée → 3 sorties, à tour de rôle".to_string()
+            }
+            BuildTool::Building(BuildingKind::Merger) => {
+                "3 entrées → 1 sortie, à tour de rôle".to_string()
+            }
             BuildTool::Building(BuildingKind::Pole) => format!("portée {POLE_RANGE_M:.0} m"),
-            BuildTool::Building(BuildingKind::Hub) => "accepte tout · paliers".to_string(),
+            BuildTool::Building(BuildingKind::Hub) => "accepte tout · recherches".to_string(),
             BuildTool::Conveyor => format!(
                 "{}/min max · {CONVEYOR_MAX_LENGTH_M:.0} m max",
                 conveyor_max_rate_per_min()
@@ -143,28 +261,52 @@ impl BuildTool {
                 "Se pose sur un gisement et en extrait le minerai, sans fin."
             }
             BuildTool::Building(BuildingKind::Generator) => {
-                "Alimente les machines reliées par des poteaux."
+                "Mode créatif : alimente les machines reliées par des poteaux, sans rien brûler."
+            }
+            BuildTool::Building(BuildingKind::BiomassBurner) => {
+                "Brûle la biomasse des arbres et buissons (clic gauche pour récolter). Entrée à l'arrière."
+            }
+            BuildTool::Building(BuildingKind::CoalGenerator) => {
+                "Brûle du charbon avec l'eau qu'elle pompe : au bord de l'eau, dos à la mer. Charbon par l'avant."
             }
             BuildTool::Building(BuildingKind::Furnace) => {
                 "Fond le minerai en plaques. Entrée à l'arrière, sortie à l'avant."
             }
+            BuildTool::Building(BuildingKind::Assembler) => {
+                "Assemble pièces, moteurs et circuits (recette au choix, E). Trois entrées à l'arrière."
+            }
+            BuildTool::Building(BuildingKind::Crusher) => {
+                "Broie le minerai : le minerai broyé fond deux fois plus vite et donne deux fois plus de plaques."
+            }
+            BuildTool::Building(BuildingKind::Mill) => {
+                "Lamine le fer en tiges et tréfile le cuivre en fils (recette au choix, E)."
+            }
             BuildTool::Building(BuildingKind::Storage) => {
                 "Stocke tout ce qu'on lui apporte. Entrée à l'arrière, sortie à l'avant."
+            }
+            BuildTool::Building(BuildingKind::Splitter) => {
+                "Partage un tapis entre jusqu'à trois : sorties devant et sur les côtés. Une sortie bloquée est sautée."
+            }
+            BuildTool::Building(BuildingKind::Merger) => {
+                "Réunit jusqu'à trois tapis en un : entrées derrière et sur les côtés, sortie devant."
+            }
+            BuildTool::Building(BuildingKind::Foundation) => {
+                "Sol plat aligné sur une grille de 4 m : vise un bord pour prolonger, le dessus pour empiler. Les bâtiments s'y posent à plat."
             }
             BuildTool::Building(BuildingKind::Pole) => {
                 "Relie au réseau tout bâtiment à portée, et les autres poteaux."
             }
             BuildTool::Building(BuildingKind::Hub) => {
-                "Reçoit les livraisons (entrée à l'arrière), qui débloquent les paliers."
+                "Reçoit les livraisons (entrée à l'arrière), qui terminent les recherches."
             }
             BuildTool::Conveyor => {
                 "Relie une sortie (bloc jaune) à une entrée (bloc bleu). Deux clics."
             }
             BuildTool::Module(ModuleKind::Speed) => {
-                "Se fixe sur le toit d'un extracteur ou d'un four : plus rapide, plus gourmand."
+                "Se fixe sur le toit d'une machine de production : plus rapide, plus gourmand."
             }
             BuildTool::Module(ModuleKind::Efficiency) => {
-                "Se fixe sur le toit d'un extracteur ou d'un four : consomme moins."
+                "Se fixe sur le toit d'une machine de production : consomme moins."
             }
         }
     }
@@ -262,13 +404,48 @@ enum PartRole {
     Plain,
     /// Voyant d'état.
     Light,
-    /// Gueule du four, qui rougeoie quand il fond.
-    Mouth,
     /// Entrée (bloc bleu), où arrive un convoyeur.
     InputPort,
     /// Sortie (bloc jaune), d'où part un convoyeur.
     OutputPort,
 }
+
+/// Modèle exporté de Blender (sources dans `art/`, voir docs/visual-style.md).
+/// Il remplace les pièces `Plain` du bâtiment, qui ne servent plus qu'au fantôme de pose.
+/// Ce qui change avec l'état de la machine (gueule du four, faisceau de l'extracteur) est
+/// dans ses animations.
+struct BuildingModel {
+    scene: Handle<WorldAsset>,
+    graph: Handle<AnimationGraph>,
+    /// Pose fixe : machine arrêtée, sans courant ou en attente.
+    idle: AnimationNodeIndex,
+    /// Boucle jouée quand la machine travaille.
+    working: AnimationNodeIndex,
+}
+
+/// Modèles embarqués dans le binaire : une build release se lance seule, sans dossier `assets/`
+/// à côté de l'exécutable (Bevy le cherche là, sauf lancé par `cargo run`).
+const EXTRACTOR_MODEL: &str = "embedded://models/extractor.glb";
+const FURNACE_MODEL: &str = "embedded://models/furnace.glb";
+/// Contenu des modèles, sous leur chemin dans la source `embedded://`.
+const EMBEDDED_MODELS: [(&str, &[u8]); 2] = [
+    (
+        "models/extractor.glb",
+        include_bytes!("../../assets/models/extractor.glb"),
+    ),
+    (
+        "models/furnace.glb",
+        include_bytes!("../../assets/models/furnace.glb"),
+    ),
+];
+/// Ordre des animations dans le .glb (une piste NLA par animation, exportées dans cet ordre).
+const MODEL_IDLE_CLIP: usize = 0;
+const MODEL_WORKING_CLIP: usize = 1;
+/// Fondu entre la pose fixe et la boucle de travail.
+const MODEL_TRANSITION: Duration = Duration::from_millis(300);
+/// La machine doit rester inactive ce temps-là avant que son modèle s'arrête : évite de
+/// relancer l'animation à chaque tick où la sortie est pleine un instant.
+const MODEL_IDLE_DELAY_S: f32 = 0.6;
 
 struct Part {
     mesh: Handle<Mesh>,
@@ -288,6 +465,7 @@ struct BuildingAssets {
     chevron: Handle<Mesh>,
     item: Handle<Mesh>,
     parts: HashMap<BuildingKind, Vec<Part>>,
+    models: HashMap<BuildingKind, BuildingModel>,
     foundation_material: Handle<StandardMaterial>,
     cable_material: Handle<StandardMaterial>,
     belt_material: Handle<StandardMaterial>,
@@ -298,8 +476,6 @@ struct BuildingAssets {
     light_waiting: Handle<StandardMaterial>,
     light_no_power: Handle<StandardMaterial>,
     light_off: Handle<StandardMaterial>,
-    mouth_idle: Handle<StandardMaterial>,
-    mouth_hot: Handle<StandardMaterial>,
     ghost_valid: Handle<StandardMaterial>,
     ghost_invalid: Handle<StandardMaterial>,
     /// Ports du fantôme : toujours bleu (entrée) et jaune (sortie), quelle que soit la validité.
@@ -342,8 +518,19 @@ struct Foundation;
 #[derive(Component)]
 struct StatusLight(BuildingId);
 
+/// Racine du modèle 3D d'un bâtiment ; son animation est branchée quand la scène est prête.
 #[derive(Component)]
-struct FurnaceMouth(BuildingId);
+struct ModelRoot(BuildingId, BuildingKind);
+
+/// Lecteur d'animation d'un modèle : joue `working` tant que la machine travaille.
+#[derive(Component)]
+struct ModelAnimator {
+    id: BuildingId,
+    kind: BuildingKind,
+    working: bool,
+    /// Dernier instant (s) où la machine travaillait.
+    last_active: f32,
+}
 
 #[derive(Component)]
 struct Cable;
@@ -364,6 +551,10 @@ pub struct BuildingPlugin;
 
 impl Plugin for BuildingPlugin {
     fn build(&self, app: &mut App) {
+        let embedded = app.world().resource::<EmbeddedAssetRegistry>();
+        for (path, bytes) in EMBEDDED_MODELS {
+            embedded.insert_asset(PathBuf::from(path), Path::new(path), bytes);
+        }
         app.init_resource::<BuildMode>()
             .init_resource::<Buildings>()
             .init_resource::<BuildingEntities>()
@@ -372,6 +563,7 @@ impl Plugin for BuildingPlugin {
             .init_resource::<BuildFeedback>()
             .init_resource::<DemoRequested>()
             .add_systems(Startup, setup_assets)
+            .add_observer(attach_model_animation)
             .add_systems(
                 OnEnter(Screen::InGame),
                 build_demo_scene.in_set(WorldSetup::Restore),
@@ -410,6 +602,7 @@ impl Plugin for BuildingPlugin {
                 (
                     stream_buildings,
                     update_status_parts,
+                    update_model_animations,
                     update_cables,
                     sync_conveyors,
                     sync_modules,
@@ -426,8 +619,10 @@ impl Plugin for BuildingPlugin {
 
 fn setup_assets(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
     let plain = |materials: &mut Assets<StandardMaterial>, color: Color| {
         materials.add(StandardMaterial {
@@ -492,12 +687,8 @@ fn setup_assets(
         LinearRgba::rgb(4.0, 0.3, 0.2),
     );
     let light_off = plain(&mut materials, Color::srgb(0.25, 0.25, 0.25));
-    let mouth_idle = plain(&mut materials, Color::srgb(0.08, 0.06, 0.05));
-    let mouth_hot = glow(
-        &mut materials,
-        Color::srgb(1.0, 0.5, 0.1),
-        LinearRgba::rgb(6.0, 2.0, 0.3),
-    );
+    let mouth = plain(&mut materials, Color::srgb(0.08, 0.06, 0.05));
+    let concrete = plain(&mut materials, Color::srgb(0.70, 0.70, 0.67));
 
     let part = |mesh: Handle<Mesh>, material: &Handle<StandardMaterial>, offset: Vec3, role| Part {
         mesh,
@@ -518,27 +709,34 @@ fn setup_assets(
     // Ports : bloc jaune = sortie, bloc bleu = entrée (même position que dans `placement.rs`).
     let port_z = meshes.add(Cuboid::new(0.8, 0.8, 0.3));
     let mut parts = HashMap::new();
-    // Extracteur : bloc orange et colonne de forage à l'avant (le toit arrière porte
-    // les modules). Silhouette : une tour fine qui dépasse.
+    // Extracteur : modèle Blender (tour laser à l'avant, toit arrière pour les modules).
+    // Ces pièces `Plain` en reprennent la silhouette pour le fantôme de pose ; le voyant
+    // est posé sur le capot de la tête laser.
     parts.insert(
         BuildingKind::Extractor,
         vec![
             part(
-                meshes.add(Cuboid::new(2.4, 1.4, 2.4)),
-                &orange,
-                Vec3::new(0.0, 0.7, 0.0),
-                PartRole::Plain,
-            ),
-            part(
-                meshes.add(Cylinder::new(0.2, 0.9)),
+                meshes.add(Cuboid::new(2.92, 0.18, 2.92)),
                 &steel,
-                Vec3::new(0.0, 1.85, -0.45),
+                Vec3::new(0.0, 0.09, 0.0),
                 PartRole::Plain,
             ),
             part(
-                meshes.add(Cylinder::new(0.42, 0.25)),
+                meshes.add(Cuboid::new(2.4, 1.22, 2.4)),
                 &orange,
-                Vec3::new(0.0, 1.55, -0.45),
+                Vec3::new(0.0, 0.79, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cylinder::new(0.5, 0.98)),
+                &steel,
+                Vec3::new(0.0, 1.89, -0.45),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(0.84, 0.4, 0.84)),
+                &orange,
+                Vec3::new(0.0, 2.55, -0.45),
                 PartRole::Plain,
             ),
             part(
@@ -550,7 +748,7 @@ fn setup_assets(
             part(
                 light_mesh.clone(),
                 &light_active,
-                Vec3::new(0.0, 2.35, -0.45),
+                Vec3::new(0.0, 2.84, -0.45),
                 PartRole::Light,
             ),
         ],
@@ -612,9 +810,9 @@ fn setup_assets(
             part(
                 // Gueule sur le côté gauche : l'avant porte la sortie, l'arrière l'entrée.
                 meshes.add(Cuboid::new(0.12, 0.7, 1.0)),
-                &mouth_idle,
+                &mouth,
                 Vec3::new(-1.22, 0.7, 0.0),
-                PartRole::Mouth,
+                PartRole::Plain,
             ),
             part(
                 meshes.add(Cylinder::new(0.3, 1.2)),
@@ -635,13 +833,404 @@ fn setup_assets(
                 PartRole::OutputPort,
             ),
             part(
-                light_mesh,
+                light_mesh.clone(),
                 &light_waiting,
                 Vec3::new(-0.8, 2.15, -0.8),
                 PartRole::Light,
             ),
         ],
     );
+    // Assembleur : socle brique bas (famille transformation), plateau d'acier et portique
+    // avec sa tête de presse, qui se distingue de loin du cube du four. Trois entrées
+    // côte à côte à l'arrière ; les modules se posent devant le portique.
+    let assembler_beam = meshes.add(Cuboid::new(2.1, 0.2, 0.3));
+    let assembler_post = meshes.add(Cuboid::new(0.22, 1.0, 0.22));
+    parts.insert(
+        BuildingKind::Assembler,
+        vec![
+            part(
+                meshes.add(Cuboid::new(2.6, 1.25, 2.6)),
+                &brick,
+                Vec3::new(0.0, 0.625, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(2.4, 0.15, 2.4)),
+                &steel,
+                Vec3::new(0.0, 1.325, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                assembler_post.clone(),
+                &steel,
+                Vec3::new(-0.95, 1.9, 0.45),
+                PartRole::Plain,
+            ),
+            part(
+                assembler_post,
+                &steel,
+                Vec3::new(0.95, 1.9, 0.45),
+                PartRole::Plain,
+            ),
+            part(
+                assembler_beam,
+                &steel,
+                Vec3::new(0.0, 2.5, 0.45),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(0.6, 0.45, 0.6)),
+                &silver,
+                Vec3::new(0.0, 2.15, 0.45),
+                PartRole::Plain,
+            ),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(-0.9, 0.6, 1.35),
+                PartRole::InputPort,
+            ),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(0.0, 0.6, 1.35),
+                PartRole::InputPort,
+            ),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(0.9, 0.6, 1.35),
+                PartRole::InputPort,
+            ),
+            part(
+                port_z.clone(),
+                &output,
+                Vec3::new(0.0, 0.6, -1.35),
+                PartRole::OutputPort,
+            ),
+            part(
+                light_mesh.clone(),
+                &light_waiting,
+                Vec3::new(-0.95, 2.55, 0.45),
+                PartRole::Light,
+            ),
+        ],
+    );
+    // Broyeur : socle brique (transformation), trémie d'acier à l'arrière où tombe le
+    // minerai, volant sur le côté. Les modules se posent sur le plateau, devant.
+    parts.insert(
+        BuildingKind::Crusher,
+        vec![
+            part(
+                meshes.add(Cuboid::new(2.6, 1.1, 2.6)),
+                &brick,
+                Vec3::new(0.0, 0.55, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(2.4, 0.12, 2.4)),
+                &steel,
+                Vec3::new(0.0, 1.16, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(1.1, 0.6, 0.9)),
+                &steel,
+                Vec3::new(0.0, 1.52, 0.55),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(1.8, 0.5, 1.4)),
+                &steel,
+                Vec3::new(0.0, 2.07, 0.55),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(1.5, 0.04, 1.1)),
+                &mouth,
+                Vec3::new(0.0, 2.33, 0.55),
+                PartRole::Plain,
+            ),
+            lying(
+                meshes.add(Cylinder::new(0.45, 0.12)),
+                &silver,
+                Vec3::new(1.36, 0.7, 0.3),
+            ),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(0.0, 0.6, 1.35),
+                PartRole::InputPort,
+            ),
+            part(
+                port_z.clone(),
+                &output,
+                Vec3::new(0.0, 0.6, -1.35),
+                PartRole::OutputPort,
+            ),
+            part(
+                light_mesh.clone(),
+                &light_waiting,
+                Vec3::new(-0.75, 2.45, 1.05),
+                PartRole::Light,
+            ),
+        ],
+    );
+    // Laminoir : socle brique bas, deux montants d'acier et deux cylindres argentés
+    // superposés vers l'avant. Les modules se posent à l'arrière du capot.
+    let mill_stand = meshes.add(Cuboid::new(0.25, 0.9, 0.5));
+    let mill_roll = meshes.add(Cylinder::new(0.18, 1.8));
+    parts.insert(
+        BuildingKind::Mill,
+        vec![
+            part(
+                meshes.add(Cuboid::new(2.6, 0.9, 2.6)),
+                &brick,
+                Vec3::new(0.0, 0.45, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(2.4, 0.12, 2.4)),
+                &steel,
+                Vec3::new(0.0, 0.96, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                mill_stand.clone(),
+                &steel,
+                Vec3::new(-1.0, 1.47, -0.35),
+                PartRole::Plain,
+            ),
+            part(
+                mill_stand,
+                &steel,
+                Vec3::new(1.0, 1.47, -0.35),
+                PartRole::Plain,
+            ),
+            lying(mill_roll.clone(), &silver, Vec3::new(0.0, 1.25, -0.35)),
+            lying(mill_roll, &silver, Vec3::new(0.0, 1.62, -0.35)),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(0.0, 0.6, 1.35),
+                PartRole::InputPort,
+            ),
+            part(
+                port_z.clone(),
+                &output,
+                Vec3::new(0.0, 0.6, -1.35),
+                PartRole::OutputPort,
+            ),
+            part(
+                light_mesh.clone(),
+                &light_waiting,
+                Vec3::new(1.0, 2.04, -0.35),
+                PartRole::Light,
+            ),
+        ],
+    );
+    // Brûleur à biomasse : petit caisson violet (énergie), porte de foyer à l'avant,
+    // cheminée ; la biomasse entre à l'arrière.
+    parts.insert(
+        BuildingKind::BiomassBurner,
+        vec![
+            part(
+                meshes.add(Cuboid::new(1.7, 1.2, 1.7)),
+                &energy,
+                Vec3::new(0.0, 0.6, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(1.8, 0.1, 1.8)),
+                &energy_dark,
+                Vec3::new(0.0, 1.25, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(0.7, 0.5, 0.06)),
+                &mouth,
+                Vec3::new(0.0, 0.55, -0.86),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cylinder::new(0.18, 1.3)),
+                &steel,
+                Vec3::new(0.45, 1.95, 0.4),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(0.6, 0.6, 0.3)),
+                &input,
+                Vec3::new(0.0, 0.5, 0.85),
+                PartRole::InputPort,
+            ),
+            part(
+                light_mesh.clone(),
+                &light_waiting,
+                Vec3::new(-0.5, 1.5, -0.5),
+                PartRole::Light,
+            ),
+        ],
+    );
+    // Centrale à charbon : dalle violette, chaudière couchée, turbine, haute cheminée et
+    // prise d'eau qui plonge à l'arrière. Le charbon entre à l'avant, côté terre.
+    parts.insert(
+        BuildingKind::CoalGenerator,
+        vec![
+            part(
+                meshes.add(Cuboid::new(3.8, 0.5, 3.8)),
+                &energy,
+                Vec3::new(0.0, 0.25, 0.0),
+                PartRole::Plain,
+            ),
+            lying(
+                meshes.add(Cylinder::new(0.75, 2.8)),
+                &silver,
+                Vec3::new(0.0, 1.3, 0.6),
+            ),
+            part(
+                meshes.add(Cuboid::new(2.0, 1.3, 1.3)),
+                &energy_dark,
+                Vec3::new(0.0, 1.15, -0.95),
+                PartRole::Plain,
+            ),
+            lying(
+                meshes.add(Cylinder::new(0.5, 2.2)),
+                &energy,
+                Vec3::new(0.0, 1.95, -0.95),
+            ),
+            part(
+                meshes.add(Cylinder::new(0.3, 3.6)),
+                &steel,
+                Vec3::new(1.35, 2.3, 1.3),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cuboid::new(0.35, 0.35, 1.3)),
+                &steel,
+                Vec3::new(0.0, 0.7, 2.3),
+                PartRole::Plain,
+            ),
+            part(
+                meshes.add(Cylinder::new(0.28, 2.6)),
+                &steel,
+                Vec3::new(0.0, -0.6, 2.9),
+                PartRole::Plain,
+            ),
+            part(
+                port_z.clone(),
+                &input,
+                Vec3::new(0.0, 0.6, -1.85),
+                PartRole::InputPort,
+            ),
+            part(
+                light_mesh.clone(),
+                &light_waiting,
+                Vec3::new(-1.45, 0.75, -1.45),
+                PartRole::Light,
+            ),
+        ],
+    );
+    // Fondation : la dalle est le socle (du sol au plateau) ; le dessus est en béton clair
+    // avec des joints, pour lire la grille de 4 m.
+    let joint = meshes.add(Cuboid::new(4.0, 0.03, 0.08));
+    parts.insert(
+        BuildingKind::Foundation,
+        vec![
+            part(
+                meshes.add(Cuboid::new(3.96, 0.02, 3.96)),
+                &concrete,
+                Vec3::new(0.0, 0.0, 0.0),
+                PartRole::Plain,
+            ),
+            part(
+                joint.clone(),
+                &steel,
+                Vec3::new(0.0, 0.005, 1.96),
+                PartRole::Plain,
+            ),
+            part(
+                joint.clone(),
+                &steel,
+                Vec3::new(0.0, 0.005, -1.96),
+                PartRole::Plain,
+            ),
+            Part {
+                mesh: joint.clone(),
+                material: steel.clone(),
+                offset: Vec3::new(1.96, 0.005, 0.0),
+                rotation: Quat::from_rotation_y(FRAC_PI_2),
+                role: PartRole::Plain,
+            },
+            Part {
+                mesh: joint,
+                material: steel.clone(),
+                offset: Vec3::new(-1.96, 0.005, 0.0),
+                rotation: Quat::from_rotation_y(FRAC_PI_2),
+                role: PartRole::Plain,
+            },
+        ],
+    );
+    // Répartiteur et fusionneur : petit caisson en bois (logistique), flèche au sommet ;
+    // le répartiteur a trois sorties jaunes, le fusionneur trois entrées bleues.
+    let port_x = meshes.add(Cuboid::new(0.3, 0.6, 0.6));
+    let port_small = meshes.add(Cuboid::new(0.6, 0.6, 0.3));
+    let router_body = meshes.add(Cuboid::new(1.6, 0.9, 1.6));
+    let router_lid = meshes.add(Cuboid::new(1.7, 0.1, 1.7));
+    let router_arrow = meshes.add(Cuboid::new(0.25, 0.06, 0.9));
+    for (kind, many, one) in [
+        (BuildingKind::Splitter, &output, &input),
+        (BuildingKind::Merger, &input, &output),
+    ] {
+        let (many_role, one_role) = if kind == BuildingKind::Splitter {
+            (PartRole::OutputPort, PartRole::InputPort)
+        } else {
+            (PartRole::InputPort, PartRole::OutputPort)
+        };
+        let (single_z, front_role, front_material) = if kind == BuildingKind::Splitter {
+            (0.85, one_role, one)
+        } else {
+            (-0.85, one_role, one)
+        };
+        let multi_z = -single_z;
+        parts.insert(
+            kind,
+            vec![
+                part(
+                    router_body.clone(),
+                    &crate_wood,
+                    Vec3::new(0.0, 0.45, 0.0),
+                    PartRole::Plain,
+                ),
+                part(
+                    router_lid.clone(),
+                    &wood,
+                    Vec3::new(0.0, 0.95, 0.0),
+                    PartRole::Plain,
+                ),
+                part(
+                    router_arrow.clone(),
+                    &steel,
+                    Vec3::new(0.0, 1.03, 0.0),
+                    PartRole::Plain,
+                ),
+                part(
+                    port_small.clone(),
+                    front_material,
+                    Vec3::new(0.0, 0.5, single_z),
+                    front_role,
+                ),
+                part(
+                    port_small.clone(),
+                    many,
+                    Vec3::new(0.0, 0.5, multi_z),
+                    many_role,
+                ),
+                part(port_x.clone(), many, Vec3::new(-0.85, 0.5, 0.0), many_role),
+                part(port_x.clone(), many, Vec3::new(0.85, 0.5, 0.0), many_role),
+            ],
+        );
+    }
     parts.insert(
         BuildingKind::Storage,
         vec![
@@ -733,12 +1322,63 @@ fn setup_assets(
     let item_materials = [
         (ItemKind::IronOre, Color::srgb(0.50, 0.26, 0.18)),
         (ItemKind::CopperOre, Color::srgb(0.78, 0.46, 0.20)),
+        (ItemKind::GoldOre, Color::srgb(0.92, 0.75, 0.24)),
+        (ItemKind::Stone, Color::srgb(0.48, 0.49, 0.48)),
+        (ItemKind::Coal, Color::srgb(0.17, 0.18, 0.19)),
+        (ItemKind::CrudeOil, Color::srgb(0.11, 0.075, 0.055)),
+        (ItemKind::UraniumOre, Color::srgb(0.32, 0.72, 0.28)),
         (ItemKind::IronPlate, Color::srgb(0.70, 0.72, 0.76)),
         (ItemKind::CopperPlate, Color::srgb(0.90, 0.55, 0.35)),
+        (ItemKind::GoldPlate, Color::srgb(0.96, 0.79, 0.22)),
+        (ItemKind::StoneBrick, Color::srgb(0.54, 0.54, 0.51)),
+        (ItemKind::Carbon, Color::srgb(0.22, 0.23, 0.25)),
+        (ItemKind::SteelPlate, Color::srgb(0.47, 0.53, 0.60)),
+        (ItemKind::Plastic, Color::srgb(0.82, 0.80, 0.69)),
+        (ItemKind::UraniumPlate, Color::srgb(0.49, 0.78, 0.35)),
+        (ItemKind::UraniumFuelRod, Color::srgb(0.42, 0.68, 0.27)),
+        (ItemKind::NuclearCore, Color::srgb(0.22, 0.85, 0.45)),
+        (ItemKind::FusionCore, Color::srgb(0.26, 0.72, 0.88)),
+        (ItemKind::QuantumProcessor, Color::srgb(0.56, 0.42, 0.91)),
+        (ItemKind::IronGear, Color::srgb(0.32, 0.34, 0.38)),
+        (ItemKind::CopperWire, Color::srgb(0.95, 0.68, 0.25)),
+        (ItemKind::Circuit, Color::srgb(0.15, 0.55, 0.30)),
+        (ItemKind::AdvancedCircuit, Color::srgb(0.19, 0.68, 0.61)),
+        (ItemKind::Battery, Color::srgb(0.42, 0.62, 0.82)),
+        (ItemKind::PowerCell, Color::srgb(0.40, 0.82, 0.93)),
+        (ItemKind::CrushedIronOre, Color::srgb(0.62, 0.40, 0.32)),
+        (ItemKind::CrushedCopperOre, Color::srgb(0.88, 0.62, 0.36)),
+        (ItemKind::IronRod, Color::srgb(0.66, 0.68, 0.72)),
+        (ItemKind::ElectricMotor, Color::srgb(0.28, 0.40, 0.56)),
+        (ItemKind::Biomass, Color::srgb(0.38, 0.55, 0.22)),
+        (ItemKind::Quartz, Color::srgb(0.88, 0.86, 0.94)),
+        (ItemKind::Limestone, Color::srgb(0.84, 0.79, 0.64)),
+        (ItemKind::Clay, Color::srgb(0.60, 0.50, 0.44)),
+        (ItemKind::Bauxite, Color::srgb(0.76, 0.27, 0.22)),
+        (ItemKind::Cassiterite, Color::srgb(0.30, 0.20, 0.15)),
+        (ItemKind::RockSalt, Color::srgb(0.95, 0.72, 0.70)),
+        (ItemKind::FlakeGraphite, Color::srgb(0.33, 0.35, 0.42)),
+        (ItemKind::Magnesite, Color::srgb(0.76, 0.88, 0.74)),
     ]
     .into_iter()
     .map(|(kind, color)| (kind, plain(&mut materials, color)))
     .collect();
+
+    let mut load_model = |path: &'static str| {
+        let (graph, clips) = AnimationGraph::from_clips([
+            asset_server.load(GltfAssetLabel::Animation(MODEL_IDLE_CLIP).from_asset(path)),
+            asset_server.load(GltfAssetLabel::Animation(MODEL_WORKING_CLIP).from_asset(path)),
+        ]);
+        BuildingModel {
+            scene: asset_server.load(GltfAssetLabel::Scene(0).from_asset(path)),
+            graph: graphs.add(graph),
+            idle: clips[0],
+            working: clips[1],
+        }
+    };
+    let models = HashMap::from([
+        (BuildingKind::Extractor, load_model(EXTRACTOR_MODEL)),
+        (BuildingKind::Furnace, load_model(FURNACE_MODEL)),
+    ]);
 
     commands.insert_resource(BuildingAssets {
         unit_cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
@@ -752,6 +1392,7 @@ fn setup_assets(
         )),
         item: meshes.add(Cuboid::new(0.3, 0.2, 0.3)),
         parts,
+        models,
         foundation_material: plain(&mut materials, Color::srgb(0.52, 0.52, 0.50)),
         // Câbles mats : sinon le reflet du ciel les rend beiges.
         cable_material: materials.add(StandardMaterial {
@@ -768,8 +1409,6 @@ fn setup_assets(
         light_waiting,
         light_no_power,
         light_off,
-        mouth_idle,
-        mouth_hot,
         ghost_valid: ghost(&mut materials, Color::srgba(0.3, 0.95, 0.45, 0.40)),
         ghost_invalid: ghost(&mut materials, Color::srgba(1.0, 0.25, 0.2, 0.40)),
         ghost_input: ghost(&mut materials, Color::srgba(0.25, 0.55, 1.0, 0.9)),
@@ -913,6 +1552,7 @@ fn update_preview(
     terrain: Res<Terrain>,
     deposits: Res<Deposits>,
     rocks: Res<Rocks>,
+    plants: Res<Plants>,
     sim: Res<Simulation>,
     buildings: Res<Buildings>,
     player: Single<&Transform, With<Player>>,
@@ -924,11 +1564,26 @@ fn update_preview(
     }
     match build.tool {
         BuildTool::Building(kind) => {
-            if let Aim::Ground { point, .. } = target.0 {
+            // Le terrain, ou une fondation (dessus pour construire ou empiler, côté pour
+            // prolonger).
+            let point = match target.0 {
+                Aim::Ground { point, .. } => Some(point),
+                Aim::Building { id, distance }
+                    if buildings
+                        .0
+                        .get(id)
+                        .is_some_and(|b| b.kind == BuildingKind::Foundation) =>
+                {
+                    Some(player.translation + player.forward().as_vec3() * distance)
+                }
+                _ => None,
+            };
+            if let Some(point) = point {
                 let ctx = PlacementContext {
                     field: &terrain.0,
                     deposits: &deposits.0,
                     rocks: &rocks.0,
+                    plants: &plants.0,
                     sim: &sim.world,
                     placed: &buildings.0,
                     player: (player.translation, PLAYER_RADIUS),
@@ -953,10 +1608,13 @@ fn update_preview(
             let Some(from) = build.conveyor_from else {
                 return;
             };
-            // Point visé pour l'aperçu quand on ne vise pas un bâtiment.
+            // Point visé : choisit l'entrée la plus proche sur un bâtiment (l'assembleur en
+            // a deux), et sert d'extrémité à l'aperçu quand on ne vise pas de bâtiment.
+            let forward = player.forward().as_vec3();
             let aim_point = match target.0 {
                 Aim::Ground { point, .. } => point,
-                _ => player.translation + player.forward().as_vec3() * 6.0,
+                Aim::Building { distance, .. } => player.translation + forward * distance,
+                _ => player.translation + forward * 6.0,
             };
             current.conveyor = preview_conveyor(
                 from,
@@ -1021,12 +1679,28 @@ fn machine_contents(machine: &Machine) -> Cost {
                 items.push((stack.kind, stack.count));
             }
         }
+        Machine::Crafter(a) => {
+            let slots = (0..).map_while(|i| a.input(i)).chain([a.output()]);
+            for stack in slots.filter_map(|slot| slot.stack()) {
+                items.push((stack.kind, stack.count));
+            }
+        }
         Machine::Storage(inventory) => {
             for stack in inventory.slots().iter().flatten() {
                 items.push((stack.kind, stack.count));
             }
         }
-        Machine::Generator(_) | Machine::Pole | Machine::Hub => {}
+        Machine::FuelGenerator(g) => {
+            if let Some(stack) = g.fuel().stack() {
+                items.push((stack.kind, stack.count));
+            }
+        }
+        Machine::Splitter(r) | Machine::Merger(r) => {
+            for kind in r.queue() {
+                items.push((kind, 1));
+            }
+        }
+        Machine::Generator(_) | Machine::Pole | Machine::Hub | Machine::Foundation => {}
     }
     items.retain(|&(_, count)| count > 0);
     items
@@ -1043,7 +1717,14 @@ fn conveyor_salvage(
         return Vec::new();
     };
     let mut items: Cost = conveyor.items().map(|(kind, _)| (kind, 1)).collect();
-    if !creative && let Some((from, to)) = buildings.conveyor_ends(conveyor.from, conveyor.to) {
+    if !creative
+        && let Some((from, to)) = buildings.conveyor_ends(
+            conveyor.from,
+            conveyor.from_port,
+            conveyor.to,
+            conveyor.to_port,
+        )
+    {
         items.extend(conveyor_cost(from.distance(to)));
     }
     items
@@ -1292,7 +1973,10 @@ fn place_conveyor(
             let Some(to) = p.to else {
                 return;
             };
-            match sim.world.add_conveyor(from, to, p.start.distance(p.end)) {
+            match sim
+                .world
+                .add_conveyor(from, p.from_port, to, p.to_port, p.start.distance(p.end))
+            {
                 Ok(id) => {
                     tech::pay(&mut inventory.0, &preview.cost);
                     info!(
@@ -1328,7 +2012,20 @@ fn spawn_building(
                 MeshMaterial3d(assets.foundation_material.clone()),
                 foundation_transform(building),
             ));
+            let model = assets.models.get(&building.kind);
+            if let Some(model) = model {
+                root.spawn((
+                    ModelRoot(id, building.kind),
+                    WorldAssetRoot(model.scene.clone()),
+                    // Blender : façade vers -Y, exportée vers +Z (glTF) ; on la tourne vers -Z,
+                    // l'avant du bâtiment (côté sortie).
+                    Transform::from_rotation(Quat::from_rotation_y(PI)),
+                ));
+            }
             for part in &assets.parts[&building.kind] {
+                if model.is_some() && part.role == PartRole::Plain {
+                    continue;
+                }
                 let mut entity = root.spawn((
                     Mesh3d(part.mesh.clone()),
                     MeshMaterial3d(part.material.clone()),
@@ -1337,9 +2034,6 @@ fn spawn_building(
                 match part.role {
                     PartRole::Light => {
                         entity.insert(StatusLight(id));
-                    }
-                    PartRole::Mouth => {
-                        entity.insert(FurnaceMouth(id));
                     }
                     PartRole::Plain | PartRole::InputPort | PartRole::OutputPort => {}
                 }
@@ -1396,6 +2090,15 @@ fn remove(
                 return;
             };
             let kind = building.machine.kind();
+            let resting = buildings.0.resting_on(id);
+            if resting > 0 {
+                let message = format!(
+                    "Fondation occupée : démonte d'abord ce qui est posé dessus ({resting})."
+                );
+                feedback.text = message;
+                feedback.until = time.elapsed_secs() + 3.0;
+                return;
+            }
             let mut salvage = machine_contents(&building.machine);
             if !creative {
                 salvage.extend(building_cost(kind));
@@ -1432,27 +2135,28 @@ fn remove(
     target.0 = Aim::Nothing;
 }
 
-/// Voyants d'état et gueule des fours, d'après la simulation.
+/// Voyants d'état, d'après la simulation.
 fn update_status_parts(
     sim: Res<Simulation>,
     assets: Res<BuildingAssets>,
     time: Res<Time<Real>>,
-    mut lights: Query<(&StatusLight, &mut MeshMaterial3d<StandardMaterial>), Without<FurnaceMouth>>,
-    mut mouths: Query<(&FurnaceMouth, &mut MeshMaterial3d<StandardMaterial>), Without<StatusLight>>,
+    mut lights: Query<(&StatusLight, &mut MeshMaterial3d<StandardMaterial>)>,
 ) {
     let blink_on = (time.elapsed_secs() * 1.5).fract() < 0.6;
     let state_light = |state: MachineState| match state {
         MachineState::Active => &assets.light_active,
-        MachineState::WaitingInput | MachineState::OutputFull => &assets.light_waiting,
+        MachineState::WaitingInput | MachineState::NoRecipe | MachineState::OutputFull => {
+            &assets.light_waiting
+        }
         // Clignote : une panne de courant doit se repérer de loin.
         MachineState::NoPower if blink_on => &assets.light_no_power,
         MachineState::NoPower => &assets.light_off,
         MachineState::Off => &assets.light_off,
     };
     for (StatusLight(id), mut material) in &mut lights {
-        let wanted = match sim.world.building(*id).map(|b| &b.machine) {
-            Some(Machine::Extractor(e)) => state_light(e.state()),
-            Some(Machine::Furnace(f)) => state_light(f.state()),
+        let machine = sim.world.building(*id).map(|b| &b.machine);
+        let wanted = match machine {
+            Some(m) if let Some(state) = m.state() => state_light(state),
             Some(Machine::Generator(g)) if g.enabled => &assets.light_active,
             // Hub : vert quand un convoyeur lui apporte quelque chose.
             Some(Machine::Hub) => {
@@ -1472,19 +2176,78 @@ fn update_status_parts(
             material.0 = wanted.clone();
         }
     }
-    for (FurnaceMouth(id), mut material) in &mut mouths {
-        let hot = sim
-            .world
-            .furnace(*id)
-            .is_some_and(|f| f.state() == MachineState::Active);
-        let wanted = if hot {
-            &assets.mouth_hot
-        } else {
-            &assets.mouth_idle
+}
+
+/// Branche le graphe d'animation sur le modèle d'un bâtiment dès que sa scène est créée,
+/// en pose fixe (`update_model_animations` lance la boucle si la machine travaille).
+fn attach_model_animation(
+    ready: On<WorldInstanceReady>,
+    roots: Query<&ModelRoot>,
+    children: Query<&Children>,
+    mut players: Query<&mut AnimationPlayer>,
+    assets: Res<BuildingAssets>,
+    mut commands: Commands,
+) {
+    let Ok(&ModelRoot(id, kind)) = roots.get(ready.entity) else {
+        return;
+    };
+    let Some(model) = assets.models.get(&kind) else {
+        return;
+    };
+    for entity in children.iter_descendants(ready.entity) {
+        let Ok(mut player) = players.get_mut(entity) else {
+            continue;
         };
-        if material.0 != *wanted {
-            material.0 = wanted.clone();
+        let mut transitions = AnimationTransitions::new();
+        transitions
+            .play(&mut player, model.idle, Duration::ZERO)
+            .repeat();
+        commands.entity(entity).insert((
+            AnimationGraphHandle(model.graph.clone()),
+            transitions,
+            ModelAnimator {
+                id,
+                kind,
+                working: false,
+                last_active: f32::NEG_INFINITY,
+            },
+        ));
+    }
+}
+
+/// Anime les modèles des machines qui travaillent, fige les autres.
+fn update_model_animations(
+    sim: Res<Simulation>,
+    assets: Res<BuildingAssets>,
+    time: Res<Time<Real>>,
+    mut animators: Query<(
+        &mut ModelAnimator,
+        &mut AnimationPlayer,
+        &mut AnimationTransitions,
+    )>,
+) {
+    let now = time.elapsed_secs();
+    for (mut animator, mut player, mut transitions) in &mut animators {
+        let active = sim
+            .world
+            .building(animator.id)
+            .and_then(|b| b.machine.state())
+            == Some(MachineState::Active);
+        if active {
+            animator.last_active = now;
         }
+        let working = now - animator.last_active < MODEL_IDLE_DELAY_S;
+        if working == animator.working {
+            continue;
+        }
+        animator.working = working;
+        let Some(model) = assets.models.get(&animator.kind) else {
+            continue;
+        };
+        let clip = if working { model.working } else { model.idle };
+        transitions
+            .play(&mut player, clip, MODEL_TRANSITION)
+            .repeat();
     }
 }
 
@@ -1556,7 +2319,12 @@ fn sync_conveyors(
         if !shown(&conveyor.from, &conveyor.to) || visuals.iter().any(|(_, v)| v.id == id) {
             continue;
         }
-        let Some((from, to)) = buildings.0.conveyor_ends(conveyor.from, conveyor.to) else {
+        let Some((from, to)) = buildings.0.conveyor_ends(
+            conveyor.from,
+            conveyor.from_port,
+            conveyor.to,
+            conveyor.to_port,
+        ) else {
             continue;
         };
         let pool = (0..conveyor.capacity())
@@ -1876,11 +2644,11 @@ fn update_module_indicators(
         let Some(module) = sim.world.module(*id) else {
             continue;
         };
-        let active = match sim.world.building(module.host).map(|b| &b.machine) {
-            Some(Machine::Extractor(e)) => e.state() == MachineState::Active,
-            Some(Machine::Furnace(f)) => f.state() == MachineState::Active,
-            _ => false,
-        };
+        let active = sim
+            .world
+            .building(module.host)
+            .and_then(|b| b.machine.state())
+            == Some(MachineState::Active);
         let wanted = if active {
             &assets.module_glow[&module.kind]
         } else {
@@ -1943,6 +2711,7 @@ fn build_demo_scene(
     terrain: Res<Terrain>,
     deposits: Res<Deposits>,
     rocks: Res<Rocks>,
+    mut plants: ResMut<Plants>,
     mut sim: ResMut<Simulation>,
     mut buildings: ResMut<Buildings>,
 ) {
@@ -1957,10 +2726,13 @@ fn build_demo_scene(
         &mut sim.world,
         &mut buildings.0,
     ) {
-        Ok(scene) => info!(
-            "Scène de démo construite : {} bâtiments, {} convoyeurs, {} modules",
-            scene.buildings, scene.conveyors, scene.modules
-        ),
+        Ok(scene) => {
+            let cleared = buildings.0.clear_plants(&mut plants.0);
+            info!(
+                "Scène de démo construite : {} bâtiments, {} convoyeurs, {} modules ({cleared} plantes dégagées)",
+                scene.buildings, scene.conveyors, scene.modules
+            );
+        }
         Err(error) => warn!("Scène de démo impossible : {error}"),
     }
 }
@@ -1968,6 +2740,30 @@ fn build_demo_scene(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le jeu prend les animations des .glb par indice : `Idle` puis `Working`.
+    #[test]
+    fn models_have_idle_then_working_animations() {
+        assert_eq!((MODEL_IDLE_CLIP, MODEL_WORKING_CLIP), (0, 1));
+        for model in [EXTRACTOR_MODEL, FURNACE_MODEL] {
+            let path = model.strip_prefix("embedded://").expect("modèle embarqué");
+            let (_, glb) = EMBEDDED_MODELS
+                .iter()
+                .find(|(embedded, _)| *embedded == path)
+                .expect("modèle présent dans EMBEDDED_MODELS");
+            let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+            let json = std::str::from_utf8(&glb[20..20 + json_len]).unwrap();
+            let animations = &json[json.find("\"animations\"").expect("animations exportées")..];
+            let names: Vec<_> = ["Idle", "Working"]
+                .iter()
+                .map(|name| animations.find(&format!("\"name\":\"{name}\"")))
+                .collect();
+            assert!(
+                matches!(names[..], [Some(idle), Some(working)] if idle < working),
+                "{model} : animations Idle puis Working attendues"
+            );
+        }
+    }
 
     #[test]
     fn chevrons_are_centred_and_stay_away_from_the_ends() {

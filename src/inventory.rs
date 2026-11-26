@@ -6,22 +6,90 @@
 use crate::world::deposits::ResourceKind;
 use serde::{Deserialize, Serialize};
 
-/// Type d'objet transportable : minerais (extraits des gisements) et plaques (fondues au four).
+/// Objets transportables : ressources extraites, métaux fondus et composants fabriqués.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum ItemKind {
     IronOre,
     CopperOre,
+    GoldOre,
+    Stone,
+    Coal,
+    CrudeOil,
+    UraniumOre,
     IronPlate,
     CopperPlate,
+    GoldPlate,
+    StoneBrick,
+    Carbon,
+    SteelPlate,
+    Plastic,
+    UraniumPlate,
+    UraniumFuelRod,
+    NuclearCore,
+    FusionCore,
+    QuantumProcessor,
+    IronGear,
+    CopperWire,
+    Circuit,
+    AdvancedCircuit,
+    Battery,
+    PowerCell,
+    CrushedIronOre,
+    CrushedCopperOre,
+    IronRod,
+    ElectricMotor,
+    Biomass,
+    Quartz,
+    Limestone,
+    Clay,
+    Bauxite,
+    Cassiterite,
+    RockSalt,
+    FlakeGraphite,
+    Magnesite,
 }
 
 impl ItemKind {
     /// Tous les objets, dans un ordre fixe (affichage des totaux).
-    pub const ALL: [ItemKind; 4] = [
+    pub const ALL: [ItemKind; 38] = [
+        ItemKind::Biomass,
         ItemKind::IronOre,
         ItemKind::CopperOre,
+        ItemKind::GoldOre,
+        ItemKind::Stone,
+        ItemKind::Coal,
+        ItemKind::CrudeOil,
+        ItemKind::UraniumOre,
+        ItemKind::Quartz,
+        ItemKind::Limestone,
+        ItemKind::Clay,
+        ItemKind::Bauxite,
+        ItemKind::Cassiterite,
+        ItemKind::RockSalt,
+        ItemKind::FlakeGraphite,
+        ItemKind::Magnesite,
+        ItemKind::CrushedIronOre,
+        ItemKind::CrushedCopperOre,
         ItemKind::IronPlate,
         ItemKind::CopperPlate,
+        ItemKind::GoldPlate,
+        ItemKind::StoneBrick,
+        ItemKind::Carbon,
+        ItemKind::SteelPlate,
+        ItemKind::Plastic,
+        ItemKind::UraniumPlate,
+        ItemKind::UraniumFuelRod,
+        ItemKind::NuclearCore,
+        ItemKind::FusionCore,
+        ItemKind::QuantumProcessor,
+        ItemKind::IronRod,
+        ItemKind::IronGear,
+        ItemKind::ElectricMotor,
+        ItemKind::CopperWire,
+        ItemKind::Circuit,
+        ItemKind::AdvancedCircuit,
+        ItemKind::Battery,
+        ItemKind::PowerCell,
     ];
 
     /// Minerai extrait d'un gisement de cette ressource.
@@ -29,6 +97,19 @@ impl ItemKind {
         match resource {
             ResourceKind::Iron => ItemKind::IronOre,
             ResourceKind::Copper => ItemKind::CopperOre,
+            ResourceKind::Gold => ItemKind::GoldOre,
+            ResourceKind::Stone => ItemKind::Stone,
+            ResourceKind::Coal => ItemKind::Coal,
+            ResourceKind::Oil => ItemKind::CrudeOil,
+            ResourceKind::Uranium => ItemKind::UraniumOre,
+            ResourceKind::Quartz => ItemKind::Quartz,
+            ResourceKind::Limestone => ItemKind::Limestone,
+            ResourceKind::Clay => ItemKind::Clay,
+            ResourceKind::Bauxite => ItemKind::Bauxite,
+            ResourceKind::Cassiterite => ItemKind::Cassiterite,
+            ResourceKind::RockSalt => ItemKind::RockSalt,
+            ResourceKind::Graphite => ItemKind::FlakeGraphite,
+            ResourceKind::Magnesite => ItemKind::Magnesite,
         }
     }
 
@@ -36,8 +117,42 @@ impl ItemKind {
         match self {
             ItemKind::IronOre => "minerai de fer",
             ItemKind::CopperOre => "minerai de cuivre",
+            ItemKind::GoldOre => "minerai d'or",
+            ItemKind::Stone => "pierre",
+            ItemKind::Coal => "charbon",
+            ItemKind::CrudeOil => "pétrole brut",
+            ItemKind::UraniumOre => "minerai d'uranium",
             ItemKind::IronPlate => "plaque de fer",
             ItemKind::CopperPlate => "plaque de cuivre",
+            ItemKind::GoldPlate => "plaque d'or",
+            ItemKind::StoneBrick => "brique de pierre",
+            ItemKind::Carbon => "carbone",
+            ItemKind::SteelPlate => "plaque d'acier",
+            ItemKind::Plastic => "plastique",
+            ItemKind::UraniumPlate => "plaque d'uranium",
+            ItemKind::UraniumFuelRod => "barre de combustible à l'uranium",
+            ItemKind::NuclearCore => "cœur nucléaire",
+            ItemKind::FusionCore => "cœur de fusion",
+            ItemKind::QuantumProcessor => "processeur quantique",
+            ItemKind::IronGear => "engrenage",
+            ItemKind::CopperWire => "fil de cuivre",
+            ItemKind::Circuit => "circuit",
+            ItemKind::AdvancedCircuit => "circuit avancé",
+            ItemKind::Battery => "batterie",
+            ItemKind::PowerCell => "cellule énergétique",
+            ItemKind::CrushedIronOre => "minerai de fer broyé",
+            ItemKind::CrushedCopperOre => "minerai de cuivre broyé",
+            ItemKind::IronRod => "tige de fer",
+            ItemKind::ElectricMotor => "moteur électrique",
+            ItemKind::Biomass => "biomasse",
+            ItemKind::Quartz => "quartz",
+            ItemKind::Limestone => "calcaire",
+            ItemKind::Clay => "argile",
+            ItemKind::Bauxite => "bauxite",
+            ItemKind::Cassiterite => "cassitérite",
+            ItemKind::RockSalt => "sel gemme",
+            ItemKind::FlakeGraphite => "graphite en paillettes",
+            ItemKind::Magnesite => "magnésite",
         }
     }
 
@@ -46,8 +161,48 @@ impl ItemKind {
         let (singular, plural) = match self {
             ItemKind::IronOre => ("minerai de fer", "minerais de fer"),
             ItemKind::CopperOre => ("minerai de cuivre", "minerais de cuivre"),
+            ItemKind::GoldOre => ("minerai d'or", "minerais d'or"),
+            ItemKind::Stone => ("pierre", "pierres"),
+            ItemKind::Coal => ("charbon", "charbons"),
+            ItemKind::CrudeOil => ("baril de pétrole brut", "barils de pétrole brut"),
+            ItemKind::UraniumOre => ("minerai d'uranium", "minerais d'uranium"),
             ItemKind::IronPlate => ("plaque de fer", "plaques de fer"),
             ItemKind::CopperPlate => ("plaque de cuivre", "plaques de cuivre"),
+            ItemKind::GoldPlate => ("plaque d'or", "plaques d'or"),
+            ItemKind::StoneBrick => ("brique de pierre", "briques de pierre"),
+            ItemKind::Carbon => ("bloc de carbone", "blocs de carbone"),
+            ItemKind::SteelPlate => ("plaque d'acier", "plaques d'acier"),
+            ItemKind::Plastic => ("unité de plastique", "unités de plastique"),
+            ItemKind::UraniumPlate => ("plaque d'uranium", "plaques d'uranium"),
+            ItemKind::UraniumFuelRod => (
+                "barre de combustible à l'uranium",
+                "barres de combustible à l'uranium",
+            ),
+            ItemKind::NuclearCore => ("cœur nucléaire", "cœurs nucléaires"),
+            ItemKind::FusionCore => ("cœur de fusion", "cœurs de fusion"),
+            ItemKind::QuantumProcessor => ("processeur quantique", "processeurs quantiques"),
+            ItemKind::IronGear => ("engrenage", "engrenages"),
+            ItemKind::CopperWire => ("fil de cuivre", "fils de cuivre"),
+            ItemKind::Circuit => ("circuit", "circuits"),
+            ItemKind::AdvancedCircuit => ("circuit avancé", "circuits avancés"),
+            ItemKind::Battery => ("batterie", "batteries"),
+            ItemKind::PowerCell => ("cellule énergétique", "cellules énergétiques"),
+            ItemKind::CrushedIronOre => ("minerai de fer broyé", "minerais de fer broyés"),
+            ItemKind::CrushedCopperOre => ("minerai de cuivre broyé", "minerais de cuivre broyés"),
+            ItemKind::IronRod => ("tige de fer", "tiges de fer"),
+            ItemKind::ElectricMotor => ("moteur électrique", "moteurs électriques"),
+            ItemKind::Biomass => ("biomasse", "biomasses"),
+            ItemKind::Quartz => ("quartz", "quartz"),
+            ItemKind::Limestone => ("calcaire", "calcaires"),
+            ItemKind::Clay => ("argile", "argiles"),
+            ItemKind::Bauxite => ("bauxite", "bauxites"),
+            ItemKind::Cassiterite => ("cassitérite", "cassitérites"),
+            ItemKind::RockSalt => ("bloc de sel gemme", "blocs de sel gemme"),
+            ItemKind::FlakeGraphite => (
+                "lot de graphite en paillettes",
+                "lots de graphite en paillettes",
+            ),
+            ItemKind::Magnesite => ("magnésite", "magnésites"),
         };
         format!("{count} {}", if count > 1 { plural } else { singular })
     }
@@ -55,7 +210,25 @@ impl ItemKind {
     /// Accorde un participe passé avec ce type d'objet : `agree(2, "récupéré")` donne
     /// « récupérés » pour du minerai et « récupérées » pour des plaques.
     pub fn agree(self, count: u32, participle: &str) -> String {
-        let feminine = matches!(self, ItemKind::IronPlate | ItemKind::CopperPlate);
+        let feminine = matches!(
+            self,
+            ItemKind::IronPlate
+                | ItemKind::CopperPlate
+                | ItemKind::GoldPlate
+                | ItemKind::StoneBrick
+                | ItemKind::SteelPlate
+                | ItemKind::Plastic
+                | ItemKind::UraniumPlate
+                | ItemKind::UraniumFuelRod
+                | ItemKind::Battery
+                | ItemKind::PowerCell
+                | ItemKind::IronRod
+                | ItemKind::Biomass
+                | ItemKind::Clay
+                | ItemKind::Bauxite
+                | ItemKind::Cassiterite
+                | ItemKind::Magnesite
+        );
         format!(
             "{participle}{}{}",
             if feminine { "e" } else { "" },
@@ -68,8 +241,42 @@ impl ItemKind {
         match self {
             ItemKind::IronOre => "Fe",
             ItemKind::CopperOre => "Cu",
+            ItemKind::GoldOre => "Au",
+            ItemKind::Stone => "St",
+            ItemKind::Coal => "C",
+            ItemKind::CrudeOil => "Oil",
+            ItemKind::UraniumOre => "U",
             ItemKind::IronPlate => "Pl.Fe",
             ItemKind::CopperPlate => "Pl.Cu",
+            ItemKind::GoldPlate => "Pl.Au",
+            ItemKind::StoneBrick => "Briq.",
+            ItemKind::Carbon => "Carb.",
+            ItemKind::SteelPlate => "Pl.Ac",
+            ItemKind::Plastic => "Plast.",
+            ItemKind::UraniumPlate => "Pl.U",
+            ItemKind::UraniumFuelRod => "U.Rod",
+            ItemKind::NuclearCore => "N.Core",
+            ItemKind::FusionCore => "F.Core",
+            ItemKind::QuantumProcessor => "Q.CPU",
+            ItemKind::IronGear => "Eng.",
+            ItemKind::CopperWire => "Fil",
+            ItemKind::Circuit => "Circ.",
+            ItemKind::AdvancedCircuit => "Circ.+",
+            ItemKind::Battery => "Batt.",
+            ItemKind::PowerCell => "Cell.",
+            ItemKind::CrushedIronOre => "Fe br.",
+            ItemKind::CrushedCopperOre => "Cu br.",
+            ItemKind::IronRod => "Tige",
+            ItemKind::ElectricMotor => "Mot.",
+            ItemKind::Biomass => "Bio",
+            ItemKind::Quartz => "Qz",
+            ItemKind::Limestone => "Calc.",
+            ItemKind::Clay => "Arg.",
+            ItemKind::Bauxite => "Baux.",
+            ItemKind::Cassiterite => "Cass.",
+            ItemKind::RockSalt => "Sel",
+            ItemKind::FlakeGraphite => "Graph.",
+            ItemKind::Magnesite => "Magn.",
         }
     }
 

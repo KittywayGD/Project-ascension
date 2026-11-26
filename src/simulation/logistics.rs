@@ -44,7 +44,15 @@ struct BeltItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conveyor {
     pub from: BuildingId,
+    /// Sortie de `from` d'où part le tapis (0 : la seule sortie, sauf pour le répartiteur).
+    /// Absent des sauvegardes d'avant le répartiteur : 0 par défaut.
+    #[serde(default)]
+    pub from_port: u8,
     pub to: BuildingId,
+    /// Entrée de `to` où arrive le tapis (0 : la seule entrée, sauf pour l'assembleur).
+    /// Absent des sauvegardes d'avant l'assembleur : 0 par défaut.
+    #[serde(default)]
+    pub to_port: u8,
     travel_ticks: u32,
     /// De l'objet le plus avancé (devant) au dernier posé (derrière).
     items: VecDeque<BeltItem>,
@@ -52,10 +60,18 @@ pub struct Conveyor {
 }
 
 impl Conveyor {
-    pub fn new(from: BuildingId, to: BuildingId, length_m: f32) -> Self {
+    pub fn new(
+        from: BuildingId,
+        from_port: u8,
+        to: BuildingId,
+        to_port: u8,
+        length_m: f32,
+    ) -> Self {
         Self {
             from,
+            from_port,
             to,
+            to_port,
             travel_ticks: travel_ticks(length_m),
             items: VecDeque::new(),
             delivered_total: 0,
@@ -133,7 +149,7 @@ mod tests {
     use super::*;
 
     fn belt(length_m: f32) -> Conveyor {
-        Conveyor::new(BuildingId(0), BuildingId(1), length_m)
+        Conveyor::new(BuildingId(0), 0, BuildingId(1), 0, length_m)
     }
 
     /// Un tick complet avec une source infinie et une destination qui accepte ou non.
@@ -198,5 +214,15 @@ mod tests {
         let positions: Vec<f32> = c.items().map(|(_, p)| p).collect();
         assert_eq!(positions[0], 1.0, "le premier attend au bout");
         assert!(positions.windows(2).all(|w| w[0] > w[1]));
+    }
+
+    /// Sauvegardes d'avant l'assembleur : pas de `to_port`, le tapis arrive sur l'entrée 0.
+    #[test]
+    fn old_saves_without_input_port_still_load() {
+        let old = "(from: (3), to: (7), travel_ticks: 40, items: [], delivered_total: 12)";
+        let conveyor: Conveyor = ron::from_str(old).unwrap();
+        assert_eq!((conveyor.to, conveyor.to_port), (BuildingId(7), 0));
+        assert_eq!(conveyor.from_port, 0);
+        assert_eq!(conveyor.delivered_total(), 12);
     }
 }

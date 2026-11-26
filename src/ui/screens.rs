@@ -18,7 +18,7 @@ use crate::persistence::{
 use crate::save::{AfterSave, SaveRequest, SaveStatus};
 use crate::settings::{OptionsOpen, SettingKey, Settings};
 use crate::simulation::clock::TICK_RATE_HZ;
-use crate::world::generation::WorldSeed;
+use crate::world::generation::{ISLAND_SIZE_M, WorldSeed};
 
 /// Fond des boutons « dangereux » (suppression).
 pub(super) const DANGER_IDLE: Color = Color::srgb(0.50, 0.18, 0.16);
@@ -397,7 +397,7 @@ fn new_world_panel(panel: &mut ChildSpawnerCommands, form: &TitleForm) {
             let hint = if form.creative {
                 "construction gratuite, tout débloqué"
             } else {
-                "bâtiments payés en plaques, paliers à débloquer"
+                "bâtiments payés en plaques, recherches à débloquer"
             };
             row.spawn(text(hint, 13.0, MUTED));
         });
@@ -502,7 +502,14 @@ fn create_world(form: &mut TitleForm, commands: &mut Commands, next: &mut NextSt
         "Nouveau monde « {name} » (seed {}, emplacement {slot})",
         seed.0
     );
-    start_new_game(commands, Some(slot), name, seed, form.creative);
+    start_new_game(
+        commands,
+        Some(slot),
+        name,
+        seed,
+        ISLAND_SIZE_M,
+        form.creative,
+    );
     next.set(Screen::InGame);
 }
 

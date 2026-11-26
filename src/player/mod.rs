@@ -17,7 +17,7 @@ use crate::inventory::Inventory;
 use crate::settings::Settings;
 use crate::world::generation::MAX_WADING_DEPTH_M;
 use crate::world::sky::camera_rendering;
-use crate::world::{Rocks, Terrain};
+use crate::world::{Plants, Rocks, Terrain};
 
 /// Hauteur des yeux au-dessus du sol, en mètres.
 pub const EYE_HEIGHT: f32 = 1.7;
@@ -27,10 +27,14 @@ const GRAVITY: f32 = 18.0;
 const JUMP_SPEED: f32 = 6.0;
 /// Dénivelé maximal suivi sans décoller lorsqu'on descend une pente, en mètres.
 const STEP_DOWN: f32 = 0.6;
-/// Hauteur d'obstacle (rocher) que l'on enjambe sans sauter, en mètres.
-const STEP_UP: f32 = 0.45;
+/// Hauteur d'obstacle (rocher, fondation) que l'on franchit sans sauter, en mètres : un
+/// demi-mètre, l'écart entre deux niveaux de fondations voisines.
+const STEP_UP: f32 = 0.55;
 /// Rayon du corps du joueur pour les collisions, en mètres.
 pub const PLAYER_RADIUS: f32 = 0.3;
+/// Rayon autour du joueur où chercher les obstacles : couvre le déplacement d'une image
+/// (au plus 40 m/s × 0,1 s en vol rapide) et la taille du joueur.
+const OBSTACLE_REACH_M: f32 = 8.0;
 /// Distance minimale entre la caméra et le sol (ou la mer) en vol.
 const FLY_CLEARANCE: f32 = 0.5;
 /// Pas de temps maximal pris en compte, pour éviter les sauts après un ralentissement.
@@ -197,12 +201,21 @@ fn move_player(
     time: Res<Time>,
     terrain: Res<Terrain>,
     rocks: Res<Rocks>,
+    plants: Res<Plants>,
     buildings: Res<Buildings>,
     player: Single<(&mut Transform, &mut Player)>,
 ) {
     let (mut transform, mut player) = player.into_inner();
     let field = &terrain.0;
-    let obstacles = || rocks.0.obstacles().chain(buildings.0.obstacles());
+    // Seuls les rochers et arbres proches comptent : la carte en compte des dizaines de milliers.
+    let here = transform.translation;
+    let obstacles = || {
+        rocks
+            .0
+            .obstacles_near(here.x, here.z, OBSTACLE_REACH_M)
+            .chain(plants.0.obstacles_near(here.x, here.z, OBSTACLE_REACH_M))
+            .chain(buildings.0.obstacles())
+    };
     let dt = time.delta_secs().min(MAX_FRAME_DT);
     let sprint = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let forward = axis(&keys, KeyCode::KeyW, KeyCode::KeyS);

@@ -2,7 +2,7 @@
 
 > **Projet :** sandbox industriel 3D en **Rust**, centré sur l'exploration, la construction et l'automatisation.
 >
-> **Statut :** conception / préprototype  
+> **Statut actuel.** V0.1 jouable. Les catalogues des cinq chapitres sont rédigés. Leur intégration en jeu est [planifiée dans le backlog](#progression-de-lîle-au-stargate).
 > **Approche :** développer une **vertical slice** jouable, puis élargir progressivement.  
 > **V0 :** build de test personnel — pas de sauvegarde, pas de progression.  
 > **V0.1 :** arbre de technologies primitif + sauvegardes.  
@@ -68,7 +68,9 @@
 - [ ] **⭐** Définir des identifiants stables pour la simulation : ne jamais utiliser les `Entity` Bevy comme clés (indispensable même sans sauvegarde, prépare la V0.1).
 - [ ] **⭐** Garder la simulation dans une **struct Rust pure** (`SimWorld`) indépendante de Bevy ; Bevy lit cet état et affiche les meshes.
 - [ ] **⭐** Utiliser des **entiers** dans la simulation (progression en ticks, énergie en `u64`, items en `u32`) pour éviter la dérive flottante.
-- [ ] **⭐** Décrire bâtiments, recettes et modules dans des **fichiers de données** (RON ou TOML), modifiables sans recompiler.
+- [x] **↗** Décrire la production et la progression des cinq chapitres dans deux catalogues JSON de schéma v1. [Recettes et bâtiments](assets/data/recipes.json) · [Technologies et déblocages](assets/data/technologies.json)
+- [ ] **↗** Charger ces catalogues au lancement pour qu’une modification de quantité, de durée ou de prérequis prenne effet au prochain démarrage. [Travaux d’intégration](#charger-et-valider-les-catalogues)
+- [ ] **↗** Étendre les données configurables aux coûts et aux effets des modules de machine. Leurs conditions de déblocage figurent déjà dans l’arbre technologique.
 - [ ] **⭐** Épingler la version de Bevy et ne monter de version qu'entre deux jalons.
 - [x] **⭐** ~~Épingler la crate de bruit~~ Bruit maison figé avec le projet ; tout changement de relief incrémente `WorldGenVersion`.
 - [x] **↗** Choisir un format de sauvegarde versionné (V0.1) : RON via serde, `SAVE_VERSION`.
@@ -85,7 +87,7 @@ project-ascension/
 ├── README.md
 ├── TODO.md
 ├── assets/
-│   ├── data/          # bâtiments, recettes, modules (RON/TOML)
+│   ├── data/          # recipes.json et technologies.json
 │   ├── materials/
 │   ├── meshes/
 │   ├── shaders/
@@ -139,6 +141,7 @@ project-ascension/
 | **M6 — Hors champ** | Simulation sans rendu | Usine éloignée produit au rythme prévu |
 | **M7 — V0 jouable** | UX minimale, tests | Boucle complète jouable en test perso |
 | **V0.1** | Arbre techno primitif + sauvegardes | Palier débloqué par livraisons ; partie identique après redémarrage |
+| **Île → Aster → Nivéa → Iris → Umbra** | 49 technologies, 347 recettes et 42 bâtiments jusqu’au Stargate | Une partie normale atteint l’ouverture de la porte avec les ressources accessibles à chaque chapitre. [Plan d’implémentation](#progression-de-lîle-au-stargate) |
 
 > **Règle de progression :** ne pas lancer M(n+1) si le critère principal de M(n) n'est pas vérifié. On peut garder des petites expérimentations en parallèle, pas restructurer sans fin.
 
@@ -202,13 +205,21 @@ project-ascension/
 
 ### Génération à plus grande échelle ↗ (après M5 / post-V0)
 
-- [ ] Séparer la génération en phases : forme générale, relief, climat, biomes, ressources, végétation.
-- [ ] Préparer masques de température, humidité et pente.
-- [ ] Introduire progressivement 2–3 biomes, puis davantage si utile.
-- [ ] Éviter les transitions absurdes entre régions.
-- [ ] Définir des points de départ valides et accessibles.
-- [ ] Tester une carte intermédiaire de **4 × 4 km**.
-- [ ] Évaluer une carte cible de **8 × 8 km (64 km²)** comme hypothèse, **pas** comme obligation.
+- [x] Séparer la génération en phases : forme générale, climat, biomes, relief, rochers, ressources, végétation.
+- [x] Préparer masques de température, humidité et pente (`ClimateMap`).
+- [x] **5 biomes** dans les nouveaux mondes : prairie, forêt, badlands, marais, montagnes (relief, sol, herbe, plantes, rochers, ressources). [Biomes](docs/worldgen.md#biomes-v5)
+- [x] Éviter les transitions absurdes entre régions (fondu de ~250 m, végétations mélangées).
+- [x] Définir des points de départ valides et accessibles (centre de l'île, toujours en prairie émergée).
+- [x] Minerais de `recipes.json` répartis par biome : quartz, calcaire, argile, bauxite, cassitérite, sel gemme, graphite, magnésite (extractibles ; leurs recettes viendront avec les chapitres).
+- [ ] Autres sources de l'île : eau douce, air, gaz hélié (machines dédiées). Biome volcanique.
+- [x] Ambiance chaleureuse des biomes : lumière et brume par biome, feuillages, petit décor au sol, particules. [Style visuel](docs/visual-style.md#rendu)
+- [ ] Effets des biomes sur le joueur ou les machines, météo : à décider.
+- [x] ~~Tester une carte intermédiaire de 4 × 4 km~~ Passé directement à la cible.
+- [x] **Île de 8 × 8 km** pour les nouveaux mondes (relief continental, côte circulaire, ~27 km² de terres). Terrain en quadtree de tuiles à niveaux de détail, décor affiché autour du joueur, index spatial pour collisions, visée et génération. Les anciennes parties gardent leur carte de 512 m. [Génération du monde](docs/worldgen.md#tailles-de-carte)
+- [x] Revoir la couleur des basses plaines (0 à 3 m), peintes en sable sur de grandes surfaces (mondes à biomes).
+- [ ] Afficher un décor simplifié (forêts lointaines) au-delà du rayon du décor, visible depuis les hauteurs.
+- [x] **Herbe** : touffes low-poly autour du joueur (~70 m), un maillage par case de 16 m, rien sur la plage, la roche, les bâtiments, les rochers ni les gisements. [Herbe](docs/worldgen.md#herbe-visuelle)
+- [ ] Atténuer la limite de l'herbe (~70 m), visible sur les collines en face : densité décroissante avec la distance ou herbe plus éparse au loin.
 - [ ] Vérifier que l'ensemble est agréable à parcourir, pas seulement vaste.
 
 ### Rochers destructibles (sans terrain déformable)
@@ -245,7 +256,7 @@ project-ascension/
 - [x] Générer les positions à partir de la seed, indépendamment de l'ordre de chargement des secteurs (génération globale, `WORLDGEN_VERSION` 2).
 - [x] Éviter les gisements hors carte, dans l'eau ou sur des pentes inaccessibles (emprise 3 × 3 m plate à 60 cm près).
 - [x] Définir des distances minimales entre gisements selon leur type (70 m même type, 30 m tous types).
-- [ ] **↗** Répartir les gisements par zones / biomes quand cela a du sens (pas de biomes en V0).
+- [x] **↗** Répartir les gisements par biomes : or, pétrole et uranium exclusifs (nouveaux mondes).
 - [x] Prévoir un quota minimal **par type de ressource nécessaire au gameplay** (`ResourceKind::MANDATORY`).
 - [x] Prévoir un **contrôle après génération** : toute ressource obligatoire est présente (`check_quotas`, testé sur 24 seeds).
 - [x] Prévoir une correction déterministe ou une régénération ciblée si un quota échoue (fer de départ créé en spirale autour du spawn).
@@ -485,11 +496,12 @@ project-ascension/
 ### Arbre de technologies primitif
 
 - [x] Paliers débloqués par les livraisons au hub (cumulées, déjà sauvegardées : aucun état en plus) : `simulation/tech.rs`.
-- [x] Palier 0 « Départ » (extracteur, générateur, poteau, four, coffre, hub) · 1 « Logistique » 50 fer → convoyeurs · 2 « Accélération » 50 cuivre → module de vitesse · 3 « Rendement » 300 fer + 200 cuivre → module d'efficacité · 4 « Industrie » 1 000 fer (vide, prêt pour la suite).
+- [x] Palier 0 « Départ » (extracteur, générateur, poteau, four, coffre, hub) · 1 « Logistique » 50 fer → convoyeurs · 2 « Assemblage » 150 fer + 100 cuivre → assembleur · 3 « Accélération » 40 engrenages + 20 circuits → module de vitesse · 4 « Rendement » 300 fer + 100 circuits → module d'efficacité · 5 « Industrie » 1 000 fer + 200 engrenages + 200 circuits (vide, prêt pour la suite).
+- [x] **Assembleur** (post-V0.1) : recette choisie dans le panneau (engrenage, fil de cuivre, circuit), deux entrées, modules ; les modules se paient en engrenages et circuits.
 - [x] Paliers affichés en haut à droite, notification au déblocage, outils verrouillés grisés dans le menu B avec le palier à atteindre.
 - [x] Construction payante en plaques de l'inventaire (prix dans le menu et le bandeau), remboursée au démontage avec le contenu (convoyeurs et modules attachés compris). Kit de départ : 50 plaques de fer.
 - [x] Mode **créatif** par monde (et pour `--demo`) : tout débloqué, construction gratuite.
-- [ ] **↗** Champ `unlocked_by` dans des fichiers de données (quand bâtiments et recettes passeront en RON/TOML).
+- [ ] **↗** Remplacer l’attribution des déblocages en Rust par les listes `chapters[].technologies[].unlocks` de l’arbre à cinq chapitres.
 
 ### Sauvegarde
 
@@ -532,7 +544,7 @@ project-ascension/
 - [ ] Garder le domaine de simulation aussi indépendant que possible du rendu.
 - [ ] Limiter les dépendances croisées entre `world`, `building`, `machines` et `simulation`.
 - [ ] Préférer des composants et systèmes explicites plutôt qu'une hiérarchie d'objets opaque.
-- [ ] Centraliser les définitions de bâtiments, recettes et modules dans des données configurables si cela apporte de la valeur.
+- [ ] Faire utiliser le même catalogue résolu à la simulation, aux menus et au placement pour les coûts, les recettes et les déblocages.
 - [ ] Documenter les invariants : conservation d'items, capacités, puissance, validité des connexions.
 - [ ] Rendre les opérations de placement/suppression sûres en cas d'échec partiel.
 - [ ] Séparer les mécanismes génériques des règles d'équilibrage.
@@ -590,9 +602,109 @@ project-ascension/
 
 ## 5. Backlog post-V0 — **ne pas commencer maintenant** ↗
 
+### Progression de l’île au Stargate
+
+Le joueur bâtit son usine et le Stargate sur l’île. Les fusées partent seules exploiter les gisements d’autres planètes et ramènent physiquement leur cargaison à l’usine. Le premier vol ouvre le **milieu de partie**. L’**ouverture du Stargate** marque la fin de la progression principale.
+
+La version jouable définit ses recettes et ses recherches en Rust. Le premier chantier consiste à reproduire sa chaîne extracteur → four → hub depuis les fichiers JSON, puis à étendre cette base chapitre par chapitre. [Simulation actuelle](docs/simulation.md)
+
+#### Charger et valider les catalogues
+
+- [ ] Au démarrage, charger les deux fichiers de `assets/data/`, vérifier leur version de schéma et résoudre les identifiants avant de créer ou de restaurer le monde. Indexer séparément les objets, les recettes, les bâtiments, les recherches et les routes. Par exemple, `Foundation` désigne à la fois une recherche et un bâtiment.
+- [ ] Lire dans `recipes.json` les sources de matières premières, les fluides et réactifs, les composants, les ingrédients, les coûts de construction, les paramètres des missions et les étapes du chantier. Lire dans `technologies.json` l’ordre des chapitres, les conditions de recherche et l’attribution définitive de chaque plan. Vérifier notamment que `LongRange` ouvre uniquement Nivéa et que `PrismProspecting` ouvre Iris. [Catalogue industriel](assets/data/recipes.json) · [Arbre technologique](assets/data/technologies.json)
+- [ ] Signaler le fichier et l’identifiant en cause si une référence manque, si deux recherches accordent le même plan, si le graphe de prérequis contient un cycle ou si une recette dépasse les prises de sa machine. Vérifier les quantités et les durées positives, y compris pour les variantes qui fabriquent le même objet.
+- [ ] **Premier essai en jeu.** Brancher le four, le laminoir, l’assembleur et le broyeur actuels sur le catalogue. Comparer les 24 recettes existantes aux tables Rust pour les entrées, les rendements et les durées à 20 ticks/s. Vérifier une fabrication, sa livraison au hub et la reprise d’un lot en cours après rechargement avant de retirer les tables remplacées.
+
+#### Brancher les ateliers, les ressources et les réseaux
+
+- [ ] Étendre les inventaires et `src/simulation/production.rs` aux identifiants du catalogue. Respecter l’ordre des entrées, la puissance de la machine, la durée du lot et **une seule sortie par recette**, y compris pour le broyage et le raffinage de chaque minerai. Si la sortie est pleine, réserver la place pour le lot entier avant de consommer les ingrédients.
+- [ ] Brancher les 29 nouveaux bâtiments sur le menu de construction, le placement et le démontage. Pour chaque atelier, rendre son emprise et ses prises visibles, appliquer son coût et sa puissance, et présenter les recettes utilisables. Placer le gabarit réutilisable dans son logement dédié. Vérifier que deux lots de coussinets utilisent le même creuset et qu’il est récupérable au démontage.
+- [ ] Étendre la génération et la prospection aux **19 matières premières de l’île** et aux **4 minerais exclusifs**. Respecter le mode d’acquisition de chaque source, de la récolte manuelle au puits de gaz hélié. Sur plusieurs seeds, vérifier que les captages sont constructibles et que chaque planète possède au moins un gisement compatible avec la foreuse disponible avant son premier vol.
+- [ ] Implémenter pompes, conduites, réservoirs et prises dédiées. Chaque réseau transporte un seul fluide. Compter les liquides en litres et les gaz en mètres cubes normaux selon le catalogue. Conserver le pétrole brut existant sur tapis jusqu’à son transfert en raffinerie. Tester une recette combinant solide et fluide, une conduite saturée et une coupure d’alimentation sans perte de matière.
+- [ ] **Essai sur l’île.** Automatiser la chaîne bauxite → alumine → aluminium → tôle pour le châssis de fusée. Vérifier séparément le débit de chaque atelier, puis construire la première fusée, sa foreuse, sa soute, son réservoir et produire son plein avec les seules ressources insulaires.
+
+#### Débloquer les cinq chapitres
+
+- [ ] Faire évoluer `src/simulation/tech.rs` pour évaluer ensemble le chapitre ouvert, les recherches parentes, les livraisons cumulées au hub et les premiers retours à quai. Ouvrir le chapitre dès le déblocage de sa route. Au premier retour effectif, enregistrer la provenance une seule fois et réévaluer la recherche de raffinage, même si le tapis de déchargement est plein.
+- [ ] Dans l’arbre de recherche (U), afficher par chapitre la condition manquante, les quantités livrées et les bâtiments, recettes, modules, routes ou étapes de chantier accordés. Faire appliquer ces mêmes droits par le menu de construction (B), le sélecteur de recette, la plateforme et le chantier. Une route connue affiche aussi ce qui manque pour partir.
+
+| Chapitre | Recherches | Recettes | Bâtiments | Essai de passage en mode normal |
+|---|---:|---:|---:|---|
+| 1 · Île | 32 | 182 | 35 | Démarrer avec 50 plaques de fer. Cartographier, atteindre le calcul quantique puis la construction aérospatiale. « Extraction orbitale » ouvre Aster et autorise la pose du socle du Stargate. |
+| 2 · Aster | 5 | 56 | 2 | Rapporter le rutile, le raffiner sur l’île puis livrer 16 alliages de titane orbital pour les rotations. Les branches transport et outillage conduisent à « Prospection longue portée », qui ouvre Nivéa. |
+| 3 · Nivéa | 4 | 26 | 2 | Transformer le pyrochlore en niobium, puis fabriquer les capteurs de flux. Livrer 2 capteurs et 1 tête de carottage pour ouvrir Iris et débloquer le carottier pour géodes. |
+| 4 · Iris | 4 | 44 | 2 | Transformer les cristaux prismatiques en optiques de référence. La métrologie spectrale et les aimants supraconducteurs permettent d’engager en parallèle l’assemblage de l’anneau et la recherche qui ouvre Umbra. |
+| 5 · Umbra | 4 | 39 | 1 | Transformer le minerai résonant en tuiles et lentilles, asservir les stabilisateurs puis raccorder et charger le Stargate sur l’île. |
+
+Les colonnes comptent les plans accordés **dans** le chapitre. Tous les acquis des chapitres précédents restent utilisables.
+
+#### Première recherche jouée — Cartographie et prospection
+
+- [ ] Garder « Fondations industrielles » acquis à la création du monde. Rendre **Cartographie et prospection** seule accessible ensuite. Faire dépendre **Logistique mécanisée** et **Laminage et tréfilage** de cette découverte. **Taille de la pierre** vient après **Assemblage industriel**, car la brique se fabrique à l’assembleur. Conserver le cumul des livraisons déjà faites au hub.
+- [ ] Proposer **5 minerais de fer brut** au hub pour terminer la recherche. Le joueur peut les prendre dans l’extracteur puis les livrer à la main. Le premier objectif à l’écran indique l’objet, la quantité et le lieu de livraison.
+- [x] **Écran de carte (M)**, déjà disponible sans recherche : relief ombré, courbes de niveau tous les 20 m, joueur et direction, bâtiments, zoom autour du curseur, glisser, F pour recentrer, coordonnées et altitude sous le curseur. En créatif, tous les gisements ; en debug, clic droit pour s'y téléporter. [Carte](src/ui/map.rs)
+- [ ] Débloquer ensemble la **carte entière de l’île** et le plan de la **station de prospection** (la carte existe déjà : la verrouiller derrière la recherche). À la première ouverture de la carte, montrer côtes, relief et position du joueur. Les symboles de gisements apparaissent au fil des relevés. La carte reste consultable partout, même station éteinte ou démontée.
+- [ ] Permettre de construire la première station avec des plaques de fer produites dès le départ. Dans son panneau, montrer sa portée et proposer « Lancer un relevé ». Sur la carte, prévisualiser la zone couverte. À la fin du relevé, enregistrer position, ressource et pureté de chaque gisement dans le rayon.
+- [ ] Viser **1 kW pendant 10 secondes** à pleine alimentation, avec un rayon initial de **60 m** et une consommation nulle au repos. Un seul brûleur à biomasse de départ doit suffire. Si le courant tombe, conserver l’avancement et reprendre au rétablissement.
+- [ ] **Validation en mode normal.** Depuis une nouvelle partie, obtenir la carte avant les convoyeurs. Relever un gisement, déplacer la station, en relever un deuxième et retrouver les deux après rechargement. Deux balayages qui se recouvrent produisent un seul marqueur par gisement.
+
+#### Recherche facultative — Tri automatisé
+
+- [ ] Ajouter après **Électronique de base** une recherche qui débloque le **répartiteur intelligent**. Utiliser des circuits ordinaires pour la recherche et pour la construction. Afficher le nœud au bout d’une branche de l’arbre. Aucune technologie ultérieure, recette obligatoire, plateforme ou étape du Stargate ne doit le demander.
+- [ ] Avec les livraisons cumulées actuelles, le tri pourra se débloquer au passage. Laisser le joueur suivre un autre objectif dans le HUD et finir la partie sans jamais construire de répartiteur intelligent.
+- [ ] Reprendre la géométrie du répartiteur existant (une entrée, trois sorties). Dans le panneau, identifier les sorties par leur côté réel et permettre d’affecter à chacune un objet ou le rôle « trop-plein ». Montrer la règle sur le port visé, y compris après rotation du bâtiment.
+- [ ] Acheminer d’abord vers une sortie filtrée disponible pour cet objet. Si plusieurs sorties correspondantes sont libres, alterner entre elles. Si aucune ne peut accepter l’objet, essayer le trop-plein. Si celui-ci est absent ou saturé, retenir l’objet en tête de file. Un changement de filtre s’applique aux objets encore dans le bâtiment.
+- [ ] **Validation.** Envoyer engrenages et circuits sur le même tapis. Les engrenages vont en priorité à l’assembleur, les circuits dans leur coffre et les engrenages excédentaires au hub. Bloquer les trois sorties puis les rouvrir et compter les objets. Vérifier aussi qu’une partie qui ignore cette recherche peut atteindre la porte. Les croisements de convoyeurs restent autorisés.
+
+#### Recherche électrique — Régulation du réseau
+
+- [ ] Placer **Régulation du réseau** après **Stockage électrochimique**. Débloquer un **banc d’accumulateurs** construit avec des batteries existantes, du cuivre et des composants de commande. Une batterie devient ainsi un composant du réseau une fois le banc posé et relié à un poteau.
+- [ ] À chaque tick, servir les machines en priorité. Le banc charge sur la puissance encore disponible et décharge sur le déficit, dans les limites de sa capacité et de sa puissance. Comptabiliser la charge réelle dans le combustible consommé par les générateurs. Empêcher deux bancs d’un même réseau de se charger mutuellement.
+- [ ] Point de départ proposé pour un banc vide à la pose : **3 MJ** de capacité, **50 kW** en charge ou en décharge. Cela couvre un déficit de 50 kW pendant **60 secondes simulées**. Afficher énergie restante, puissance instantanée, sens du flux et autonomie au déficit actuel.
+- [ ] **Validation.** Charger le banc, couper la production, observer la durée d’alimentation du four puis la baisse de régime quand la réserve est vide. Isoler le banc en retirant le poteau, reconnecter et vérifier que l’énergie stockée a été conservée. Sauvegarder à mi-charge et retrouver la même quantité au joule près.
+
+#### Milieu de partie — Plateforme de fusées minières
+
+Une plateforme installée sur l’île s’améliore sur place. Le joueur choisit **planète, gisement, équipement et ordre de départ**. La mission suit le temps simulé, y compris lorsque le joueur s’éloigne. Sa progression s’interrompt en pause et à la fermeture du jeu.
+
+| Niveau de la plateforme | Recherche et coût d’amélioration | Capacité à livrer |
+|---|---|---|
+| **I · Extraction orbitale** | Après la construction aérospatiale, atteindre au hub 6 processeurs quantiques et 2 baies avioniques. Poser la plateforme au coût du catalogue. | Un poste à quai, départ manuel vers Aster. |
+| **II · Rotations minières** | Après le raffinage d’Aster, atteindre au hub 16 alliages de titane orbital. Installer 1 `RotationKit` à quai. | Un poste à quai, ravitaillement et rotations automatiques. |
+| **III · Prospection longue portée** | Après transport spatial et outillage minier, atteindre au hub 2 centrales de navigation et 2 entraînements de forage profond. Installer 1 `RangeKit` à quai. | Trois postes à quai avec affectations indépendantes. Ce niveau dessert Nivéa, puis Iris et Umbra à mesure que leurs routes s’ouvrent. |
+
+- [ ] **Préparer une mission.** Le panneau présente pour chaque cible le minerai attendu, le temps aller/extraction/retour, le chargement maximal et le coût du voyage complet. Indiquer précisément ce qui manque pour partir. Garantir une première cible exploitable sur chaque seed.
+- [ ] **Simuler un cycle.** Suivre les états prête → aller → extraction → retour → déchargement. Réserver la fusée et débiter le voyage une seule fois au départ. Remplir sa soute sur le temps d’extraction prévu. Montrer le décollage et l’atterrissage sur l’île.
+- [ ] **Recevoir la cargaison.** Le retour rend tout le lot disponible dans la soute à quai. La sortie de la plateforme l’évacue au débit du convoyeur. Un tapis plein laisse le reliquat en soute. Afficher le minerai restant et le motif d’attente.
+- [ ] **Piloter les rotations.** Au palier II, repartir dès que la soute est vide, la cible valide et le plein disponible. « Arrêter après ce vol » ramène la cargaison et désactive le départ suivant. Au palier III, conserver une cible, un équipement et une soute propres à chaque fusée. Deux retours simultanés attendent leur tour au déchargement.
+- [ ] **Améliorer sur place.** Afficher le coût du palier suivant et appliquer l’amélioration à quai. Conserver le branchement des tapis, les stocks et les affectations. Pour un démontage, demander d’abord le retour des fusées et le retrait des cargaisons.
+- [ ] **Validation.** Faire un vol manuel et retrouver exactement le lot annoncé en sortie. Enchaîner trois rotations automatiques, bloquer le tapis pendant un retour, puis libérer la sortie. Recharger une sauvegarde en vol et à quai avec une soute à moitié vide. Comparer cargaisons, consommables et nombre de départs avec la même mission jouée sans interruption.
+
+#### Vérifier les quatre premiers vols
+
+- [ ] Avant chaque premier départ, vérifier dans la simulation que la plateforme, son amélioration, la fusée, la navigation, la foreuse, la soute, le réservoir et le plein peuvent être obtenus en interdisant toute cargaison de la destination visée et des suivantes. Vérifier aussi qu’un équipement incompatible empêche le départ et conserve le plein.
+- [ ] Comparer chaque trajet aux lots et aux temps de `mining_platform.routes`. Sur Aster, avec la petite soute et un quai libre, débiter 16 L au départ, rapporter 24 unités de rutile et mesurer 172 secondes pour le cycle complet, déchargement compris. Pour les autres routes, reprendre leurs équipements et leurs quantités propres dans le catalogue.
+- [ ] Équilibrer chaque route avec deux mesures distinctes : le **lot reçu par retour** et le **débit moyen** (lot divisé par le cycle complet, déchargement inclus). En partie, comparer une grosse soute et des rotations plus fréquentes. Vérifier que ce choix change la taille de stockage ou le nombre de machines nécessaires à quai.
+
+#### Objectif final — Chantier du Stargate sur l’île
+
+- [ ] Rendre le chantier visible dès la première phase spatiale. Permettre de choisir son emplacement et de poser le socle avec les moyens du milieu de partie. Le panneau présente dès lors la silhouette finale, l’étape active, les pièces déjà livrées et la prochaine provenance à débloquer.
+- [ ] **Assembler l’anneau.** Affecter les 3 segments d’assise, 4 segments latéraux et 2 segments de couronne aux 9 emplacements définis dans `stargate.stages`. Les livraisons manuelles et par tapis remplissent le même chantier. Chaque segment terminé apparaît sur le socle et reste visible en quittant la zone.
+- [ ] **Installer les stabilisateurs.** Réserver 4 stabilisateurs de phase au chantier et indiquer la contribution des quatre planètes dans le panneau. Une entrée saturée ou un objet incompatible reste sur le tapis. Les 2 stabilisateurs livrés au hub pour « Alimentation du Stargate » comptent uniquement pour la recherche.
+- [ ] **Raccorder, charger et ouvrir.** Installer 2 coupleurs de puissance et 1 console d’ouverture. Accumuler 180 MJ au rythme de la puissance réellement reçue, plafonnée à 300 kW (10 minutes simulées à pleine puissance). Conserver la charge lors d’une coupure. L’activation manuelle ouvre la porte et émet `StargateOpened` une seule fois.
+- [ ] **Validation de bout en bout.** Commencer le chantier avant d’avoir accès à tous ses matériaux, puis l’achever grâce aux retours de plusieurs planètes. Sauvegarder après un segment et durant la charge. Au retour, retrouver la même géométrie, les mêmes stocks et la même énergie. Recharger après l’ouverture et retrouver la porte active.
+
+#### Intégration et équilibrage de la progression
+
+- [ ] Distinguer dans l’interface les **livraisons cumulées au hub** (recherche), le **prix payé à la construction** et les **pièces réellement déposées au chantier**. Mettre à jour les cartes de recherche, le menu de construction et les indications de démarrage à chaque palier livré.
+- [ ] **Migrer les sauvegardes RON.** Dans `src/persistence.rs`, relire une partie de la version précédente avec ses anciens identifiants de recettes et de bâtiments. Préserver les livraisons au hub, les stocks, les lots en cours, les connexions et les plans acquis. Une usine ayant déjà la logistique retrouve la carte. Garantir l’accès aux nouvelles sources sur son île en conservant les gisements exploités et leurs extracteurs.
+- [ ] **Vérifier la reprise.** Sauvegarder puis recharger avant et après un premier retour, avec un gabarit installé, un réservoir partiellement rempli, une fusée en vol et une étape du chantier entamée. Comparer stocks, droits de recherche, progression des lots, carburant, charge et état de la porte à une partie jouée sans interruption.
+- [ ] **Tester les blocages de progression.** Pour chaque recherche, vérifier que ses livraisons sont réalisables avec ses prérequis et les retours déjà autorisés. Depuis les 50 plaques initiales, jouer les cinq chapitres en mode normal jusqu’à `StargateOpened`, en payant les constructions, les améliorations et chaque plein. Refaire le parcours en ignorant le tri intelligent. En créatif, vérifier l’accès direct aux cinq chapitres et aux trois niveaux de plateforme.
+- [ ] Chronométrer en mode normal la première carte, le premier relevé, le premier vol, le passage aux rotations et la charge finale. Reporter les ajustements de coût, de capacité ou de durée dans le catalogue concerné, puis rejouer les passages de chapitre.
+
 ### Monde
 
-- [ ] Ajouter davantage de biomes, végétation, météo et variations de relief.
+- [ ] Ajouter davantage de biomes, végétation, météo et variations de relief (5 biomes faits).
 - [ ] Générer des grottes / falaises en surplomb par maillages dédiés si besoin.
 - [ ] Agrandir la carte et enrichir les points d'intérêt.
 - [ ] Ajouter ressources spécifiques à certaines régions, avec quotas garantis.
@@ -602,10 +714,10 @@ project-ascension/
 
 - [ ] Multiblocs, modules de nouveaux types et chaînes de modules.
 - [ ] Plusieurs vitesses de traitement, parallélisme, surcadencement.
-- [ ] Nouvelles machines et recettes complexes.
-- [ ] Réseaux électriques avec tensions, transformateurs, batteries et pertes éventuelles.
-- [ ] Tuyaux, liquides, réservoirs et stations de pompage.
-- [ ] Convoyeurs courbés, splitters, mergers, filtres et tri automatique.
+- [ ] Intégrer les familles d’ateliers et leurs variantes de fabrication. [Ateliers, ressources et réseaux](#brancher-les-ateliers-les-ressources-et-les-réseaux)
+- [ ] Étendre le réseau avec tensions, transformateurs et pertes éventuelles. Le banc d’accumulateurs est détaillé dans « Régulation du réseau ».
+- [ ] Mettre en service le pompage et le stockage des fluides du catalogue. [Essais de production et de transport](#brancher-les-ateliers-les-ressources-et-les-réseaux)
+- [ ] Étudier les convoyeurs courbés. Le répartiteur et le fusionneur simples existent déjà. Le tri programmable est détaillé dans « Tri automatisé ».
 - [ ] Contrôle logique / capteurs / conditions d'activation.
 
 ### Logistique avancée
@@ -616,10 +728,10 @@ project-ascension/
 
 ### Jeu / confort
 
-- [ ] Arbre technologique complet (la version primitive arrive en V0.1).
+- [ ] Relier l’arbre de recherche aux cinq chapitres et équilibrer les branches après les premiers vols. [Conditions de déblocage](#débloquer-les-cinq-chapitres)
 - [ ] Modes de jeu, coûts de construction et équilibrage.
 - [ ] Plans de construction (blueprints), copier-coller, annuler/refaire.
-- [ ] UI avancée de statistiques, overlays de réseaux et carte interactive.
+- [ ] Ajouter des statistiques et des vues de réseaux à la carte de l’île débloquée par « Cartographie et prospection ».
 - [ ] Son, animations, effets visuels et direction artistique aboutie.
 - [ ] Textures de sol et de rochers (UV du terrain déjà prêtes, en mètres / 16).
 - [ ] Support manette, accessibilité et options graphiques.
@@ -664,6 +776,13 @@ project-ascension/
 | 2026-11-16 | M7 (lisibilité) | Couleurs par famille, silhouettes, flèches sur les tapis, voyant clignotant, atmosphère + éclairage physique + bloom (60 FPS), terrain recoloré, police avec accents, captures F12 / `--screenshot`, 138 tests | Lisibilité validée en jeu. 2 h simulées à ×100 (≈ 144 000 ticks) sans crash. Reste : s'éloigner/revenir, quelques minutes de jeu réel, boucle plaisante ; puis V0.1 |
 | 2026-11-16 | V0.1 | Sauvegardes RON versionnées (atomiques, copie de secours), écran titre multi-mondes, menu pause, F5 + autosave, paliers débloqués par le hub, construction payée/remboursée, mode créatif, `--name` / `--load`, captures des menus, 152 tests | Jouer une partie normale complète pour juger les prix et le rythme des paliers |
 | 2026-11-16 | V0.1 (options) | Les deux modes testés en jeu (« ça va plutôt bien »). Menu Options (titre + pause) : souris, champ de vision, plein écran, vsync, ombres, halo, distance d'affichage, taille de l'interface, autosave ; `settings.ron`, 157 tests | Jouer une partie normale complète pour juger les prix et le rythme des paliers |
+| 2026-11-18 | Post-V0.1 (assembleur) | Modèles Blender extracteur + four animés. Assembleur : 3 recettes (engrenage, fil, circuit) calées sur 30/min, 2 entrées (convoyeur sur l'entrée visée), paliers et prix des modules revus, démo étendue (four → assembleur → hub), 171 tests | Jouer une partie normale jusqu'aux circuits pour juger le rythme ; ensuite séparateurs/fusion de tapis ou énergie (carburant, batteries) |
+| 2026-11-18 | Post-V0.1 (profondeur) | Table de recettes générique (`CraftRecipe::def`, une sortie par recette, sans sous-produit), machines à recettes : laminoir (fils, tiges), assembleur à 3 entrées (moteur électrique), broyeur (minerai ×2, fondu en 1 s). Machines payées en composants, recherche « Broyage du minerai », anciennes sauvegardes compatibles, 178 tests | Jouer jusqu'au broyeur pour juger le rythme ; ensuite séparateurs/fusion de tapis (le broyeur nourrit un seul four par tapis) |
+| 2026-11-18 | Post-V0.1 (énergie) | Végétation (arbres, buissons, récolte → biomasse, worldgen v4 compatible v2/v3), brûleur à biomasse 80 kW, centrale à charbon 200 kW posée au bord de l'eau (prise d'eau, pilotis) + 3 gisements de charbon côtiers, combustible brûlé selon la charge du réseau, générateur sans combustible réservé au créatif, menu de construction en onglets (1 à 5), 194 tests | Jouer le démarrage à la biomasse puis la centrale à charbon ; ensuite séparateurs/fusion de tapis |
+| 2026-11-18 | Post-V0.1 (fondations + répartition) | Fondations 4 × 4 m sur grille mondiale (niveaux au demi-mètre, prolonger par le côté, empiler par le dessus, bâtiments posés à plat, démontage interdit si occupée, marche 55 cm). Répartiteur (1 → 3) et fusionneur (3 → 1) à tour de rôle, convoyeurs à port de sortie (`from_port`), passes livraison/chargement groupées, 201 tests | Jouer : plateformes et répartition ; ensuite rampes/escaliers, filtre de tri, ou paliers d'énergie |
+| 2026-11-22 | Post-V0.1 (île + console) | Île de 8 × 8 km (relief continental, côte circulaire), terrain en tuiles à niveaux de détail, rochers/plantes/gisements affichés autour du joueur, index spatial, ×64 gisements, taille de carte sauvegardée (anciennes parties à 512 m), `--size 512`. Console de commandes en debug (T ou /) : `/tp`, `/give`, `/speed`, `/creative`…, 213 tests | Jouer sur l'île : marcher, voler, `/tp` pour juger les distances et le rythme de démarrage ; puis chapitre 1 |
+| 2026-11-22 | Post-V0.1 (herbe + carte) | Herbe en touffes low-poly autour du joueur (un maillage par case de 16 m, refaite autour des bâtiments posés). Carte de l'île (M) : relief ombré, courbes de niveau, joueur, bâtiments, zoom et déplacement, coordonnées ; gisements en créatif, téléportation au clic droit en debug. Vue « carte » ajoutée à `--screenshot`, 220 tests | Juger la densité de l'herbe en marchant ; puis chapitre 1 (Cartographie verrouille la carte, station de prospection) |
+| 2026-11-26 | Post-V0.1 (perf rendu) | Modèles .glb embarqués dans le binaire (la build release les perdait hors `cargo run`). `--bench` : vues tenues 4× plus longtemps, FPS moyen et pire frame par vue, rendu continu sans focus, alerte sur capture noire. Mesures : rendu limité par la carte graphique (≈ 55-65 FPS en 1440p sur M4, moins à chaud), ombres + MSAA + halo = la moitié de l'image (≈ 8 ms), herbe/arbres/rochers négligeables. Nouveaux réglages : résolution de la vue 3D (50 à 100 %, interface nette), anticrénelage (MSAA ×4 / FXAA / aucun), ombres basses en filtrage 2 × 2, 247 tests | Choisir des réglages par défaut plus légers (ombres moyennes, FXAA ou SMAA) ; puis chapitre 1 |
 
 ---
 
@@ -675,7 +794,7 @@ project-ascension/
 - [x] Règle de partage électrique en cas de surcharge ? → **Retenu :** satisfaction proportionnelle (M3).
 - [ ] Portée et orientation des points d'attache des modules ?
 - [ ] Placement sur fondations : grille, snap libre, ou mode hybride ? → **À trancher en M2.** *Proposé :* grille de 1 m + rotation 90° + fondation automatique.
-- [ ] Nombre de types de ressources obligatoires lors de la première vraie génération ?
+- [ ] Quels quotas et quelles distances au point de départ rendent les sources obligatoires de l’île accessibles tout en donnant un intérêt à la prospection ?
 - [ ] Taille de carte définitive après premiers tests de déplacement et de performance ?
 - [x] Production hors ligne : **aucune** (V0.1). La partie reprend exactement où elle s'était arrêtée.
 

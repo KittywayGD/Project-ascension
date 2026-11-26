@@ -21,6 +21,9 @@ pub enum PlayState {
     /// Un menu (inventaire, machine) est ouvert : le joueur ne bouge plus et la souris
     /// est libre, mais **la simulation continue** (les usines tournent).
     Menu,
+    /// Console de développement ouverte (builds debug) : le clavier écrit dans la console,
+    /// la souris reste capturée et la simulation continue.
+    Console,
 }
 
 pub struct AppStatePlugin;
@@ -45,8 +48,11 @@ impl Plugin for AppStatePlugin {
                     quit_on_shift_escape,
                     toggle_pause.run_if(in_state(Screen::InGame)),
                     start_on_click.run_if(in_state(PlayState::Paused)),
-                    pause_on_focus_lost
-                        .run_if(in_state(PlayState::Running).or_else(in_state(PlayState::Menu))),
+                    pause_on_focus_lost.run_if(
+                        in_state(PlayState::Running)
+                            .or_else(in_state(PlayState::Menu))
+                            .or_else(in_state(PlayState::Console)),
+                    ),
                 ),
             );
     }
@@ -97,7 +103,7 @@ fn toggle_pause(
         }
         next.set(match state.get() {
             PlayState::Running => PlayState::Paused,
-            PlayState::Paused | PlayState::Menu => PlayState::Running,
+            PlayState::Paused | PlayState::Menu | PlayState::Console => PlayState::Running,
         });
     }
 }

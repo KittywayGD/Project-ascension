@@ -5,7 +5,9 @@
 //! continue : on voit les machines travailler en direct. Les cases se manipulent au
 //! **glisser-déposer**. Une aide contextuelle s'affiche aussi sous le réticule.
 
+pub(crate) mod map;
 mod screens;
+mod technology_tree;
 
 pub use screens::ScreensPlugin;
 
@@ -18,19 +20,22 @@ use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 
 use crate::app::PlayState;
-use crate::building::{BuildMode, BuildTool};
+use crate::building::{BuildCategory, BuildMode, BuildTool};
 use crate::game::GameSession;
 use crate::game::{Screen, WorldSetup, reset};
 use crate::interaction::{Aim, Target};
 use crate::inventory::{Inventory, ItemKind, move_between, take_from_slot, transfer};
 use crate::player::{INVENTORY_SLOTS, PlayerInventory};
 use crate::simulation::Simulation;
+use crate::simulation::clock::TICK_RATE_HZ;
 use crate::simulation::energy::{GENERATOR_POWER_W, POLE_RANGE_M};
+use crate::simulation::generators::GeneratorKind;
 use crate::simulation::logistics::conveyor_max_rate_per_min;
 use crate::simulation::modules::{MachineStats, Module};
+use crate::simulation::production::{CRAFTER_MAX_INPUTS, CraftRecipe, MachineState};
 use crate::simulation::sim_world::{BuildingId, BuildingKind, Machine, STORAGE_SLOTS, SimWorld};
-use crate::simulation::tech::{TIERS, Tier, tier_reached};
-use crate::world::Deposits;
+use crate::simulation::tech::{self, ResearchState, TECHNOLOGIES, Technology, Unlock};
+use crate::world::{Deposits, Plants};
 
 /// Police de l'interface : Fira Sans complète (accents, symboles), embarquée dans le
 /// binaire. La police par défaut de Bevy n'est qu'un sous-ensemble ASCII de Fira Mono :
@@ -85,6 +90,9 @@ pub enum OpenMenu {
     Inventory,
     Machine(BuildingId),
     Build,
+    Technology,
+    /// Carte de l'île (M).
+    Map,
 }
 
 /// Dernier message d'action affiché dans le panneau (« 12 récupérés », « inventaire plein »…).
@@ -98,12 +106,13 @@ struct Dragging(Option<SlotRef>);
 #[derive(Component)]
 struct MenuRoot;
 
-/// Case affichée : inventaire du joueur, case de coffre, ou entrée / sortie de la machine.
+/// Case affichée : inventaire du joueur, case de coffre, ou entrée / sortie de la machine
+/// (les machines à recettes ont une entrée par ingrédient ; les autres, l'entrée 0).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SlotRef {
     Inventory(usize),
     Storage(usize),
-    Input,
+    Input(u8),
     Output,
 }
 
@@ -143,6 +152,9 @@ enum Action {
     StopBuilding,
     RemoveModule(BuildingId),
     DeliverAll,
+    SetRecipe(CraftRecipe),
+    /// Onglet du menu de construction.
+    Tab(BuildCategory),
 }
 
 #[derive(Component)]
@@ -155,21 +167,28 @@ struct ToggleLabel;
 #[derive(Component)]
 struct ModulesInfo;
 
-/// Progression du palier suivant, en haut à droite.
+/// Prochaine recherche accessible, en haut à droite.
 #[derive(Component)]
 struct GoalTracker;
+
+#[derive(Resource, Debug, Default)]
+struct AnnouncedTechnologies(Vec<bool>);
 
 /// Panneau d'aide (H) : contrôles, légende des couleurs, outils de test.
 #[derive(Component)]
 struct HelpPanel;
 
-/// Notification temporaire (palier débloqué).
+/// Notification temporaire (recherche débloquée).
 #[derive(Component)]
 struct Toast;
 
 /// Fin d'affichage de la notification, en secondes depuis le lancement.
 #[derive(Resource, Debug, Default)]
 struct ToastUntil(f32);
+
+/// Onglet ouvert du menu de construction (gardé d'une ouverture à l'autre).
+#[derive(Resource, Debug, Default)]
+struct BuildTab(BuildCategory);
 
 /// Demande de reconstruction du menu ouvert (après un retrait de module).
 #[derive(Resource, Debug, Default)]
@@ -190,7 +209,9 @@ impl Plugin for MenuPlugin {
             .init_resource::<PanelMessage>()
             .init_resource::<Dragging>()
             .init_resource::<RebuildMenu>()
+            .init_resource::<BuildTab>()
             .init_resource::<ToastUntil>()
+            .init_resource::<map::MapView>()
             .add_systems(PreStartup, install_ui_font)
             .add_systems(
                 OnEnter(Screen::InGame),
@@ -198,7 +219,8 @@ impl Plugin for MenuPlugin {
                     spawn_prompt,
                     spawn_goal_hud,
                     spawn_help,
-                    init_announced_tier,
+                    init_announced_technologies,
+                    map::setup,
                 )
                     .in_set(WorldSetup::Spawn),
             )
@@ -206,9 +228,11 @@ impl Plugin for MenuPlugin {
                 OnExit(Screen::InGame),
                 (
                     reset::<OpenMenu>,
+                    reset::<map::MapView>,
                     reset::<PanelMessage>,
                     reset::<Dragging>,
                     reset::<RebuildMenu>,
+                    reset::<BuildTab>,
                     reset::<ToastUntil>,
                 ),
             )
@@ -219,7 +243,16 @@ impl Plugin for MenuPlugin {
             .add_systems(Update, open_menu.run_if(in_state(PlayState::Running)))
             .add_systems(
                 Update,
-                (close_menu, rebuild_menu, update_menu, follow_cursor)
+                (
+                    close_menu,
+                    switch_build_tab,
+                    rebuild_menu,
+                    update_menu,
+                    technology_tree::update,
+                    technology_tree::scroll,
+                    map::update,
+                    follow_cursor,
+                )
                     .chain()
                     .run_if(in_state(PlayState::Menu)),
             )
@@ -240,13 +273,23 @@ fn open_menu(
     keys: Res<ButtonInput<KeyCode>>,
     target: Res<Target>,
     sim: Res<Simulation>,
+    build: Res<BuildMode>,
+    mut tab: ResMut<BuildTab>,
     mut menu: ResMut<OpenMenu>,
     mut next: ResMut<NextState<PlayState>>,
 ) {
+    if keys.just_pressed(KeyCode::KeyB) && build.active {
+        // Rouvert pendant la construction : l'onglet de l'outil en main.
+        tab.0 = build.tool.category();
+    }
     let wanted = if keys.just_pressed(KeyCode::Tab) {
         Some(OpenMenu::Inventory)
     } else if keys.just_pressed(KeyCode::KeyB) {
         Some(OpenMenu::Build)
+    } else if keys.just_pressed(KeyCode::KeyU) {
+        Some(OpenMenu::Technology)
+    } else if keys.just_pressed(KeyCode::KeyM) {
+        Some(OpenMenu::Map)
     } else if keys.just_pressed(KeyCode::KeyE) {
         // Viser un module ouvre la machine qui le porte.
         let machine = match target.0 {
@@ -265,9 +308,15 @@ fn open_menu(
     }
 }
 
-/// Tab, E ou B referment le menu (Échap aussi, géré par `app.rs`).
+/// Tab, E, B, U ou M referment le menu (Échap aussi, géré par `app.rs`).
 fn close_menu(keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<PlayState>>) {
-    if keys.any_just_pressed([KeyCode::Tab, KeyCode::KeyE, KeyCode::KeyB]) {
+    if keys.any_just_pressed([
+        KeyCode::Tab,
+        KeyCode::KeyE,
+        KeyCode::KeyB,
+        KeyCode::KeyU,
+        KeyCode::KeyM,
+    ]) {
         next.set(PlayState::Running);
     }
 }
@@ -325,16 +374,23 @@ fn spawn_slot(parent: &mut ChildSpawnerCommands, slot: SlotRef) {
 }
 
 fn spawn_button(parent: &mut ChildSpawnerCommands, action: Action, label: &str) {
+    spawn_choice(parent, action, label, false);
+}
+
+/// Bouton d'un choix (recette) : le choix en cours est entouré.
+fn spawn_choice(parent: &mut ChildSpawnerCommands, action: Action, label: &str, selected: bool) {
     let mut button = parent.spawn((
         PanelButton(action),
         Button,
         Hovered::default(),
         Node {
             padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
+            border: UiRect::all(Val::Px(2.0)),
             border_radius: BorderRadius::all(Val::Px(6.0)),
             ..default()
         },
         BackgroundColor(BUTTON_IDLE),
+        BorderColor::all(if selected { ACCENT } else { Color::NONE }),
     ));
     button.observe(on_button);
     button.with_children(|b| {
@@ -397,9 +453,10 @@ fn spawn_menu(
     menu: Res<OpenMenu>,
     sim: Res<Simulation>,
     build: Res<BuildMode>,
+    tab: Res<BuildTab>,
     session: Res<GameSession>,
 ) {
-    spawn_menu_ui(&mut commands, *menu, &sim, &build, session.creative);
+    spawn_menu_ui(&mut commands, *menu, &sim, &build, tab.0, session.creative);
 }
 
 /// Reconstruit le menu ouvert (la liste des modules a changé).
@@ -410,6 +467,7 @@ fn rebuild_menu(
     menu: Res<OpenMenu>,
     sim: Res<Simulation>,
     build: Res<BuildMode>,
+    tab: Res<BuildTab>,
     session: Res<GameSession>,
 ) {
     if !std::mem::take(&mut rebuild.0) {
@@ -418,7 +476,36 @@ fn rebuild_menu(
     for root in &roots {
         commands.entity(root).despawn();
     }
-    spawn_menu_ui(&mut commands, *menu, &sim, &build, session.creative);
+    spawn_menu_ui(&mut commands, *menu, &sim, &build, tab.0, session.creative);
+}
+
+/// Touches 1 à 5 : onglets du menu de construction.
+fn switch_build_tab(
+    keys: Res<ButtonInput<KeyCode>>,
+    menu: Res<OpenMenu>,
+    mut tab: ResMut<BuildTab>,
+    mut rebuild: ResMut<RebuildMenu>,
+) {
+    if *menu != OpenMenu::Build {
+        return;
+    }
+    const KEYS: [KeyCode; 5] = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+        KeyCode::Digit5,
+    ];
+    if let Some(category) = KEYS
+        .iter()
+        .zip(BuildCategory::ALL)
+        .find(|(key, _)| keys.just_pressed(**key))
+        .map(|(_, category)| category)
+        && tab.0 != category
+    {
+        tab.0 = category;
+        rebuild.0 = true;
+    }
 }
 
 fn spawn_menu_ui(
@@ -426,6 +513,7 @@ fn spawn_menu_ui(
     menu: OpenMenu,
     sim: &Simulation,
     build: &BuildMode,
+    tab: BuildCategory,
     creative: bool,
 ) {
     let kind = match menu {
@@ -435,6 +523,13 @@ fn spawn_menu_ui(
     let modules = match menu {
         OpenMenu::Machine(id) => sim.world.modules_of(id),
         _ => Vec::new(),
+    };
+    let recipe = match menu {
+        OpenMenu::Machine(id) => match sim.world.building(id).map(|b| &b.machine) {
+            Some(Machine::Crafter(a)) => a.recipe(),
+            _ => None,
+        },
+        _ => None,
     };
     commands
         .spawn((
@@ -453,6 +548,16 @@ fn spawn_menu_ui(
         .with_children(|root| {
             root.spawn((
                 Node {
+                width: if matches!(menu, OpenMenu::Technology | OpenMenu::Map) {
+                    Val::Percent(94.0)
+                } else {
+                    Val::Auto
+                },
+                height: if matches!(menu, OpenMenu::Technology | OpenMenu::Map) {
+                    Val::Percent(92.0)
+                } else {
+                    Val::Auto
+                },
                     flex_direction: FlexDirection::Column,
                     padding: UiRect::all(Val::Px(18.0)),
                     row_gap: Val::Px(10.0),
@@ -463,17 +568,44 @@ fn spawn_menu_ui(
             ))
             .with_children(|panel| {
                 if menu == OpenMenu::Build {
-                    spawn_build_menu(panel, build, sim, creative);
+                    spawn_build_menu(panel, build, sim, tab, creative);
+                    return;
+                }
+                if menu == OpenMenu::Technology {
+                    technology_tree::spawn(panel);
+                    return;
+                }
+                if menu == OpenMenu::Map {
+                    // Rempli par `map::update` (il a besoin de l'image et des bâtiments).
+                    panel.spawn((
+                        map::MapPanel,
+                        Node {
+                            flex_grow: 1.0,
+                            min_height: Val::Px(0.0),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(10.0),
+                            ..default()
+                        },
+                    ));
                     return;
                 }
                 if let Some(kind) = kind {
-                    spawn_machine_section(panel, kind, &modules);
+                    spawn_machine_section(
+                        panel,
+                        kind,
+                        &modules,
+                        recipe,
+                        sim.world.deliveries(),
+                        creative,
+                    );
                 }
                 panel.spawn((InventoryTitle, text("Inventaire", 18.0, Color::WHITE)));
                 slot_grid(panel, (0..INVENTORY_SLOTS).map(SlotRef::Inventory));
                 panel.spawn((MessageText, text("", 14.0, MUTED)));
                 let close = if kind.is_some() {
                     "E ou Échap : fermer"
+                } else if menu == OpenMenu::Technology {
+                    "U ou Échap : fermer"
                 } else {
                     "Tab ou Échap : fermer"
                 };
@@ -513,25 +645,112 @@ fn spawn_menu_ui(
         });
 }
 
-/// Menu de construction : une carte par outil, avec son prix ; les outils verrouillés
-/// indiquent le palier à atteindre et ne se sélectionnent pas.
+fn technology_requirements(
+    technology: &Technology,
+    deliveries: &crate::simulation::hub::Deliveries,
+) -> String {
+    if technology.requires.is_empty() {
+        return "Coût : aucun".to_string();
+    }
+    technology
+        .requires
+        .iter()
+        .map(|&(kind, amount)| {
+            format!(
+                "{}/{}",
+                deliveries.total(kind).min(amount),
+                kind.quantity(amount as u32)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+fn technology_parents(technology: &Technology) -> String {
+    if technology.parents.is_empty() {
+        return "Prérequis : aucun".to_string();
+    }
+    let parents = technology
+        .parents
+        .iter()
+        .map(|&id| tech::technology(id).name)
+        .collect::<Vec<_>>()
+        .join(" + ");
+    format!("Prérequis : {parents}")
+}
+
+fn technology_unlocks(technology: &Technology) -> String {
+    let unlocks = technology
+        .unlocks
+        .iter()
+        .map(|unlock| unlock.name())
+        .collect::<Vec<_>>();
+    if unlocks.is_empty() {
+        "Débloque : —".to_string()
+    } else {
+        format!("Débloque : {}", unlocks.join(", "))
+    }
+}
+
+/// Menu de construction : des onglets (Production, Énergie…), puis une carte par outil
+/// de l'onglet, avec son prix ; les outils verrouillés indiquent la recherche à atteindre
+/// et ne se sélectionnent pas.
 fn spawn_build_menu(
     panel: &mut ChildSpawnerCommands,
     build: &BuildMode,
     sim: &Simulation,
+    tab: BuildCategory,
     creative: bool,
 ) {
     panel.spawn(text("Construction", 20.0, Color::WHITE));
+    // Le générateur créatif n'apparaît qu'en mode créatif.
+    let shown = |tool: &BuildTool| creative || !tech::creative_only(tool.unlock());
+    panel.spawn(row()).with_children(|tabs| {
+        for (index, category) in BuildCategory::ALL.into_iter().enumerate() {
+            let tools: Vec<BuildTool> = BuildTool::ALL
+                .into_iter()
+                .filter(|t| t.category() == category && shown(t))
+                .collect();
+            let available = tools
+                .iter()
+                .filter(|t| t.locked_reason(sim, creative).is_none())
+                .count();
+            let label = if tools.is_empty() {
+                format!("{} · {} (bientôt)", index + 1, category.name())
+            } else {
+                format!(
+                    "{} · {} ({available}/{})",
+                    index + 1,
+                    category.name(),
+                    tools.len()
+                )
+            };
+            spawn_choice(tabs, Action::Tab(category), &label, category == tab);
+        }
+    });
+    let tools: Vec<BuildTool> = BuildTool::ALL
+        .into_iter()
+        .filter(|t| t.category() == tab && shown(t))
+        .collect();
     panel
         .spawn(Node {
             display: Display::Grid,
             grid_template_columns: RepeatedGridTrack::px(3, 230.0),
             row_gap: Val::Px(8.0),
             column_gap: Val::Px(8.0),
+            min_height: Val::Px(380.0),
+            align_content: AlignContent::Start,
             ..default()
         })
         .with_children(|grid| {
-            for tool in BuildTool::ALL {
+            if tools.is_empty() {
+                grid.spawn(text(
+                    "Rien pour l'instant : fondations, murs, escaliers et passerelles arriveront ici.",
+                    14.0,
+                    MUTED,
+                ));
+            }
+            for tool in tools {
                 let selected = build.active && build.tool == tool;
                 let locked = tool.locked_reason(sim, creative);
                 let mut card = grid.spawn((
@@ -592,7 +811,7 @@ fn spawn_build_menu(
             spawn_button(r, Action::StopBuilding, "Arrêter de construire");
         }
         r.spawn(text(
-            "Clic : choisir · B ou Échap : fermer · en construction, Échap arrête",
+            "Clic : choisir · 1 à 5 : onglets · B ou Échap : fermer · en construction, Échap arrête",
             13.0,
             MUTED,
         ));
@@ -603,6 +822,9 @@ fn spawn_machine_section(
     panel: &mut ChildSpawnerCommands,
     kind: BuildingKind,
     modules: &[(BuildingId, Module)],
+    recipe: Option<CraftRecipe>,
+    deliveries: &crate::simulation::hub::Deliveries,
+    creative: bool,
 ) {
     panel.spawn((MachineInfo, text("", 16.0, Color::WHITE)));
     if kind.module_slots() > 0 {
@@ -630,13 +852,62 @@ fn spawn_machine_section(
         BuildingKind::Furnace => {
             panel.spawn(row()).with_children(|r| {
                 r.spawn(text("Entrée", 15.0, MUTED));
-                spawn_slot(r, SlotRef::Input);
+                spawn_slot(r, SlotRef::Input(0));
                 progress_bar(r, Val::Px(160.0));
                 spawn_slot(r, SlotRef::Output);
                 r.spawn(text("Sortie", 15.0, MUTED));
             });
             panel.spawn(row()).with_children(|r| {
                 spawn_button(r, Action::Deposit, "Déposer du minerai");
+                spawn_button(r, Action::TakeAll, "Tout prendre");
+                spawn_button(r, Action::Toggle, "Éteindre");
+            });
+        }
+        BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
+            panel
+                .spawn(Node {
+                    display: Display::Grid,
+                    grid_template_columns: RepeatedGridTrack::px(4, 142.0),
+                    row_gap: Val::Px(5.0),
+                    column_gap: Val::Px(5.0),
+                    ..default()
+                })
+                .with_children(|r| {
+                    r.spawn(text("Recette", 15.0, MUTED));
+                    for choice in kind.crafter().into_iter().flat_map(|c| c.recipes()) {
+                        spawn_recipe_option(
+                            r,
+                            choice,
+                            recipe == Some(choice),
+                            tech::is_unlocked(Unlock::Recipe(choice), deliveries, creative),
+                        );
+                    }
+                });
+            panel.spawn(row()).with_children(|r| match recipe {
+                None => {
+                    r.spawn(text(
+                        "Choisis une recette : ses entrées apparaîtront ici.",
+                        15.0,
+                        MUTED,
+                    ));
+                }
+                Some(recipe) => {
+                    let inputs = recipe.inputs().len();
+                    r.spawn(text(
+                        if inputs > 1 { "Entrées" } else { "Entrée" },
+                        15.0,
+                        MUTED,
+                    ));
+                    for port in 0..inputs {
+                        spawn_slot(r, SlotRef::Input(port as u8));
+                    }
+                    progress_bar(r, Val::Px(160.0));
+                    spawn_slot(r, SlotRef::Output);
+                    r.spawn(text("Sortie", 15.0, MUTED));
+                }
+            });
+            panel.spawn(row()).with_children(|r| {
+                spawn_button(r, Action::Deposit, "Déposer les ingrédients");
                 spawn_button(r, Action::TakeAll, "Tout prendre");
                 spawn_button(r, Action::Toggle, "Éteindre");
             });
@@ -653,18 +924,68 @@ fn spawn_machine_section(
                 spawn_button(r, Action::Toggle, "Éteindre");
             });
         }
+        BuildingKind::BiomassBurner | BuildingKind::CoalGenerator => {
+            panel.spawn(row()).with_children(|r| {
+                r.spawn(text("Combustible", 15.0, MUTED));
+                spawn_slot(r, SlotRef::Input(0));
+                r.spawn(text("en cours", 15.0, MUTED));
+                progress_bar(r, Val::Px(160.0));
+            });
+            panel.spawn(row()).with_children(|r| {
+                spawn_button(r, Action::Deposit, "Déposer du combustible");
+                spawn_button(r, Action::TakeAll, "Reprendre");
+                spawn_button(r, Action::Toggle, "Éteindre");
+            });
+        }
         BuildingKind::Hub => {
             panel.spawn(row()).with_children(|r| {
                 spawn_button(r, Action::DeliverAll, "Livrer tout l'inventaire");
             });
         }
-        BuildingKind::Pole => {}
+        BuildingKind::Pole
+        | BuildingKind::Foundation
+        | BuildingKind::Splitter
+        | BuildingKind::Merger => {}
     }
     // Espace avant l'inventaire.
     panel.spawn(Node {
         height: Val::Px(6.0),
         ..default()
     });
+}
+
+fn spawn_recipe_option(
+    parent: &mut ChildSpawnerCommands,
+    recipe: CraftRecipe,
+    selected: bool,
+    unlocked: bool,
+) {
+    if unlocked {
+        spawn_choice(parent, Action::SetRecipe(recipe), recipe.name(), selected);
+        return;
+    }
+    let research = tech::technology_for_unlock(Unlock::Recipe(recipe))
+        .map_or("recherche", |technology| technology.name);
+    parent
+        .spawn((
+            Node {
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(7.0)),
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(6.0)),
+                ..default()
+            },
+            BackgroundColor(LOCKED_CARD),
+            BorderColor::all(SLOT_BORDER),
+            Pickable::IGNORE,
+        ))
+        .with_children(|card| {
+            card.spawn((text(recipe.name(), 14.0, MUTED), Pickable::IGNORE));
+            card.spawn((
+                text(format!("Verrouillée · {research}"), 11.0, LOCKED_TEXT),
+                Pickable::IGNORE,
+            ));
+        });
 }
 
 /// Réagit à un clic sur un bouton ou une carte d'un menu.
@@ -675,13 +996,36 @@ fn on_button(
     mut build: ResMut<BuildMode>,
     mut sim: ResMut<Simulation>,
     mut inventory: ResMut<PlayerInventory>,
+    session: Res<GameSession>,
     mut message: ResMut<PanelMessage>,
     mut rebuild: ResMut<RebuildMenu>,
+    mut tab: ResMut<BuildTab>,
     mut next: ResMut<NextState<PlayState>>,
 ) {
     let Ok(PanelButton(action)) = buttons.get(activate.entity) else {
         return;
     };
+    if let Action::Tab(category) = *action {
+        if tab.0 != category {
+            tab.0 = category;
+            rebuild.0 = true;
+        }
+        return;
+    }
+    if let Action::SetRecipe(recipe) = *action
+        && !tech::is_unlocked(
+            Unlock::Recipe(recipe),
+            sim.world.deliveries(),
+            session.creative,
+        )
+    {
+        let name = tech::technology_for_unlock(Unlock::Recipe(recipe))
+            .map_or("la technologie correspondante", |technology| {
+                technology.name
+            });
+        message.0 = format!("Recette verrouillée : débloque « {name} ».");
+        return;
+    }
     match *action {
         Action::Select(tool) => {
             build.select(tool);
@@ -762,6 +1106,23 @@ fn on_button(
                 take_message(kind, moved, f.output().count())
             }
         },
+        (Action::Deposit, Machine::FuelGenerator(g)) => {
+            let fuel = g.kind().fuel();
+            match g.load_from(&mut inventory.0) {
+                0 if g.fuel().count() >= g.fuel().capacity() => {
+                    "La réserve est pleine.".to_string()
+                }
+                0 => format!("Pas de {} dans l'inventaire.", fuel.name()),
+                n => format!("{} {}.", fuel.quantity(n), fuel.agree(n, "déposé")),
+            }
+        }
+        (Action::TakeAll, Machine::FuelGenerator(g)) => match g.fuel().kind() {
+            None => "La réserve est vide.".to_string(),
+            Some(kind) => {
+                let moved = take_from_slot(g.fuel_mut(), &mut inventory.0);
+                take_message(kind, moved, g.fuel().count())
+            }
+        },
         (Action::TakeAll, Machine::Storage(chest)) => {
             let moved = move_all(chest, &mut inventory.0);
             format!("{moved} objet(s) récupéré(s) du coffre.")
@@ -779,6 +1140,58 @@ fn on_button(
             None if f.input().count() >= f.input().capacity() => "L'entrée est pleine.".to_string(),
             None => "Aucun minerai compatible dans l'inventaire.".to_string(),
         },
+        (Action::TakeAll, Machine::Crafter(a)) => match a.output().kind() {
+            None => "La sortie est vide.".to_string(),
+            Some(kind) => {
+                let moved = take_from_slot(a.output_mut(), &mut inventory.0);
+                take_message(kind, moved, a.output().count())
+            }
+        },
+        (Action::Deposit, Machine::Crafter(a)) => {
+            let moved = a.load_from(&mut inventory.0);
+            match (a.recipe(), moved.is_empty()) {
+                (None, _) => "Choisis d'abord une recette.".to_string(),
+                (Some(_), true) => {
+                    "Rien à déposer : pas d'ingrédient de cette recette dans l'inventaire, ou entrées pleines."
+                        .to_string()
+                }
+                (Some(_), false) => {
+                    let list: Vec<String> = moved
+                        .iter()
+                        .map(|&(kind, n)| format!("{} {}", kind.quantity(n), kind.agree(n, "déposé")))
+                        .collect();
+                    format!("{} dans le {}.", list.join(", "), a.kind().name())
+                }
+            }
+        }
+        (Action::SetRecipe(recipe), Machine::Crafter(a)) => {
+            if a.recipe() == Some(recipe) {
+                format!("Recette déjà choisie : {}.", recipe.describe())
+            } else {
+                // Avant de changer, la machine rend son contenu (rien ne se perd).
+                let mut moved = 0;
+                for port in 0..CRAFTER_MAX_INPUTS {
+                    if let Some(slot) = a.input_mut(port) {
+                        moved += take_from_slot(slot, &mut inventory.0);
+                    }
+                }
+                moved += take_from_slot(a.output_mut(), &mut inventory.0);
+                if a.set_recipe(recipe) {
+                    rebuild.0 = true;
+                    let returned = if moved > 0 {
+                        format!(" {moved} objet(s) repris dans l'inventaire.")
+                    } else {
+                        String::new()
+                    };
+                    format!("Recette : {}.{returned}", recipe.describe())
+                } else {
+                    format!(
+                        "Inventaire plein : fais de la place pour vider le {} avant de changer de recette.",
+                        a.kind().name()
+                    )
+                }
+            }
+        }
         _ => return,
     };
     info!(
@@ -882,7 +1295,7 @@ fn apply_drag(
             move_between(chest, i, inventory, j);
         }
         (Storage(i), Storage(j), Some(Machine::Storage(chest))) => chest.move_within(i, j),
-        (SlotRef::Inventory(i), Input, Some(Machine::Furnace(f))) => {
+        (SlotRef::Inventory(i), Input(_), Some(Machine::Furnace(f))) => {
             let stack = inventory.slot(i)?;
             let wanted = stack.count.min(f.input_space_for(stack.kind));
             if wanted == 0 {
@@ -895,12 +1308,54 @@ fn apply_drag(
             let added = f.insert(stack.kind, taken);
             debug_assert_eq!(taken, added, "conservation des objets");
         }
-        (Input | Output, SlotRef::Inventory(j), Some(machine)) => {
+        (SlotRef::Inventory(i), Input(_), Some(Machine::FuelGenerator(g))) => {
+            let stack = inventory.slot(i)?;
+            let wanted = stack.count.min(g.input_space_for(stack.kind));
+            if wanted == 0 {
+                return Some(format!(
+                    "Ce générateur ne brûle que ceci : {}.",
+                    g.kind().fuel().name()
+                ));
+            }
+            let taken = inventory.take_at(i, wanted);
+            let added = g.insert(stack.kind, taken);
+            debug_assert_eq!(taken, added, "conservation des objets");
+        }
+        (SlotRef::Inventory(i), Input(_), Some(Machine::Crafter(a))) => {
+            // L'ingrédient va dans son entrée, quelle que soit la case visée.
+            let stack = inventory.slot(i)?;
+            let wanted = stack.count.min(a.input_space_for(stack.kind));
+            if wanted == 0 {
+                return Some(match a.recipe() {
+                    None => "Choisis d'abord une recette.".to_string(),
+                    Some(_) if a.input_index_of(stack.kind).is_some() => {
+                        "Cette entrée est pleine.".to_string()
+                    }
+                    Some(recipe) => format!(
+                        "La recette « {} » n'utilise pas de {}.",
+                        recipe.name(),
+                        stack.kind.name()
+                    ),
+                });
+            }
+            let taken = inventory.take_at(i, wanted);
+            let added = a.insert(stack.kind, taken);
+            debug_assert_eq!(taken, added, "conservation des objets");
+        }
+        (Input(_) | Output, SlotRef::Inventory(j), Some(machine)) => {
             // Reprendre à la main l'entrée ou la sortie d'une machine, vers une case précise.
             let (kind, count) = match (from, &*machine) {
                 (Output, Machine::Extractor(e)) => (e.output().kind(), e.output().count()),
                 (Output, Machine::Furnace(f)) => f.output().stack().map(|s| (s.kind, s.count))?,
-                (Input, Machine::Furnace(f)) => f.input().stack().map(|s| (s.kind, s.count))?,
+                (Input(_), Machine::Furnace(f)) => f.input().stack().map(|s| (s.kind, s.count))?,
+                (Input(_), Machine::FuelGenerator(g)) => {
+                    g.fuel().stack().map(|s| (s.kind, s.count))?
+                }
+                (Output, Machine::Crafter(a)) => a.output().stack().map(|s| (s.kind, s.count))?,
+                (Input(port), Machine::Crafter(a)) => a
+                    .input(usize::from(port))?
+                    .stack()
+                    .map(|s| (s.kind, s.count))?,
                 _ => return None,
             };
             let wanted = count.min(inventory.space_at(j, kind));
@@ -910,7 +1365,12 @@ fn apply_drag(
             let taken = match (from, machine) {
                 (Output, Machine::Extractor(e)) => e.output_mut().take(wanted),
                 (Output, Machine::Furnace(f)) => f.output_mut().take(wanted),
-                (Input, Machine::Furnace(f)) => f.input_mut().take(wanted),
+                (Input(_), Machine::Furnace(f)) => f.input_mut().take(wanted),
+                (Input(_), Machine::FuelGenerator(g)) => g.fuel_mut().take(wanted),
+                (Output, Machine::Crafter(a)) => a.output_mut().take(wanted),
+                (Input(port), Machine::Crafter(a)) => a
+                    .input_mut(usize::from(port))
+                    .map_or(0, |slot| slot.take(wanted)),
                 _ => 0,
             };
             let added = inventory.add_at(j, kind, taken);
@@ -925,8 +1385,42 @@ fn item_color(kind: ItemKind) -> Color {
     match kind {
         ItemKind::IronOre => Color::srgb(0.50, 0.26, 0.18),
         ItemKind::CopperOre => Color::srgb(0.78, 0.46, 0.20),
+        ItemKind::GoldOre => Color::srgb(0.92, 0.75, 0.24),
+        ItemKind::Stone => Color::srgb(0.48, 0.49, 0.48),
+        ItemKind::Coal => Color::srgb(0.17, 0.18, 0.19),
+        ItemKind::CrudeOil => Color::srgb(0.11, 0.075, 0.055),
+        ItemKind::UraniumOre => Color::srgb(0.32, 0.72, 0.28),
         ItemKind::IronPlate => Color::srgb(0.55, 0.58, 0.62),
         ItemKind::CopperPlate => Color::srgb(0.85, 0.52, 0.32),
+        ItemKind::GoldPlate => Color::srgb(0.96, 0.79, 0.22),
+        ItemKind::StoneBrick => Color::srgb(0.54, 0.54, 0.51),
+        ItemKind::Carbon => Color::srgb(0.22, 0.23, 0.25),
+        ItemKind::SteelPlate => Color::srgb(0.47, 0.53, 0.60),
+        ItemKind::Plastic => Color::srgb(0.82, 0.80, 0.69),
+        ItemKind::UraniumPlate => Color::srgb(0.49, 0.78, 0.35),
+        ItemKind::UraniumFuelRod => Color::srgb(0.42, 0.68, 0.27),
+        ItemKind::NuclearCore => Color::srgb(0.22, 0.85, 0.45),
+        ItemKind::FusionCore => Color::srgb(0.26, 0.72, 0.88),
+        ItemKind::QuantumProcessor => Color::srgb(0.56, 0.42, 0.91),
+        ItemKind::IronGear => Color::srgb(0.36, 0.38, 0.43),
+        ItemKind::CopperWire => Color::srgb(0.88, 0.62, 0.22),
+        ItemKind::Circuit => Color::srgb(0.16, 0.50, 0.30),
+        ItemKind::AdvancedCircuit => Color::srgb(0.19, 0.68, 0.61),
+        ItemKind::Battery => Color::srgb(0.42, 0.62, 0.82),
+        ItemKind::PowerCell => Color::srgb(0.40, 0.82, 0.93),
+        ItemKind::CrushedIronOre => Color::srgb(0.62, 0.40, 0.32),
+        ItemKind::CrushedCopperOre => Color::srgb(0.88, 0.62, 0.36),
+        ItemKind::IronRod => Color::srgb(0.66, 0.68, 0.72),
+        ItemKind::ElectricMotor => Color::srgb(0.28, 0.40, 0.56),
+        ItemKind::Biomass => Color::srgb(0.38, 0.55, 0.22),
+        ItemKind::Quartz => Color::srgb(0.88, 0.86, 0.94),
+        ItemKind::Limestone => Color::srgb(0.84, 0.79, 0.64),
+        ItemKind::Clay => Color::srgb(0.60, 0.50, 0.44),
+        ItemKind::Bauxite => Color::srgb(0.76, 0.27, 0.22),
+        ItemKind::Cassiterite => Color::srgb(0.30, 0.20, 0.15),
+        ItemKind::RockSalt => Color::srgb(0.95, 0.72, 0.70),
+        ItemKind::FlakeGraphite => Color::srgb(0.33, 0.35, 0.42),
+        ItemKind::Magnesite => Color::srgb(0.76, 0.88, 0.74),
     }
 }
 
@@ -953,61 +1447,48 @@ fn power_line(world: &SimWorld, id: BuildingId, consumer: bool) -> String {
     )
 }
 
-/// Objets à livrer d'un palier : « 23/50 plaques de cuivre · 120/300 plaques de fer ».
-fn tier_progress(world: &SimWorld, tier: &Tier) -> String {
-    let deliveries = world.deliveries();
-    tier.requires
-        .iter()
-        .map(|&(kind, amount)| {
-            let plural = kind.quantity(2);
-            let unit = plural.split_once(' ').map_or("", |(_, unit)| unit);
-            format!("{}/{amount} {unit}", deliveries.total(kind).min(amount))
-        })
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-
-/// Ce que débloque un palier : « Convoyeur », ou « rien de plus pour l'instant ».
-fn tier_unlocks(tier: &Tier) -> String {
-    if tier.unlocks.is_empty() {
-        "rien de plus pour l'instant".into()
-    } else {
-        tier.unlocks
-            .iter()
-            .map(|u| u.name())
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-}
-
-/// Ligne de progression : prochain palier, livraisons, ce qu'il débloque.
+/// Recherche accessible suivante et les livraisons qui lui manquent.
 fn goal_line(world: &SimWorld, creative: bool) -> String {
     if creative {
         return "Mode créatif : tout est débloqué, construction gratuite".into();
     }
-    let reached = tier_reached(world.deliveries());
-    let last = TIERS.len() - 1;
-    match TIERS.get(reached + 1) {
-        Some(tier) => format!(
-            "Palier {}/{last} « {} » : livrer au hub {}\n→ débloque : {}",
-            reached + 1,
-            tier.name,
-            tier_progress(world, tier),
-            tier_unlocks(tier)
+    let deliveries = world.deliveries();
+    let completed = tech::technologies_completed(deliveries, false);
+    let next = TECHNOLOGIES.iter().find(|technology| {
+        tech::research_state(technology.id, deliveries, false) == ResearchState::Available
+    });
+    match next {
+        Some(technology) => format!(
+            "Technologies {completed}/{} · {}\nLivrer : {} → {}",
+            TECHNOLOGIES.len(),
+            technology.name,
+            technology_requirements(technology, deliveries),
+            technology_unlocks(technology)
         ),
-        None => format!("Tous les paliers sont débloqués ({last}/{last}) !"),
+        None => format!(
+            "Arbre technologique complet ({completed}/{}).",
+            TECHNOLOGIES.len()
+        ),
     }
 }
 
-/// Palier déjà annoncé : pas de notification pour ce qui était débloqué au chargement.
-#[derive(Resource, Debug, Default)]
-struct AnnouncedTier(usize);
-
-fn init_announced_tier(mut commands: Commands, sim: Res<Simulation>) {
-    commands.insert_resource(AnnouncedTier(tier_reached(sim.world.deliveries())));
+/// Technologies déjà annoncées : aucune notification pour les recherches acquises avant
+/// l'ouverture du monde ou chargées depuis une sauvegarde.
+fn init_announced_technologies(
+    mut commands: Commands,
+    sim: Res<Simulation>,
+    session: Res<GameSession>,
+) {
+    let completed = TECHNOLOGIES
+        .iter()
+        .map(|technology| {
+            tech::is_researched(technology.id, sim.world.deliveries(), session.creative)
+        })
+        .collect();
+    commands.insert_resource(AnnouncedTechnologies(completed));
 }
 
-/// Progression des paliers en haut à droite et notification temporaire au centre.
+/// Progression technologique en haut à droite et notifications de recherche.
 fn spawn_goal_hud(mut commands: Commands) {
     commands.spawn((
         GoalTracker,
@@ -1051,7 +1532,7 @@ fn update_goal_hud(
     sim: Res<Simulation>,
     session: Res<GameSession>,
     time: Res<Time>,
-    mut announced: ResMut<AnnouncedTier>,
+    mut announced: ResMut<AnnouncedTechnologies>,
     mut until: ResMut<ToastUntil>,
     mut tracker: Single<&mut Text, (With<GoalTracker>, Without<Toast>)>,
     toast: Single<(&mut Text, &mut Visibility), (With<Toast>, Without<GoalTracker>)>,
@@ -1062,21 +1543,22 @@ fn update_goal_hud(
     }
 
     let (mut toast_text, mut visibility) = toast.into_inner();
-    let reached = tier_reached(sim.world.deliveries());
-    if reached > announced.0 {
-        let tier = &TIERS[reached];
-        toast_text.0 = if session.creative {
-            format!("Palier « {} » atteint !", tier.name)
-        } else {
-            format!(
-                "Palier « {} » débloqué : {} !",
-                tier.name,
-                tier_unlocks(tier)
-            )
-        };
+    if announced.0.len() != TECHNOLOGIES.len() {
+        announced.0.resize(TECHNOLOGIES.len(), false);
+    }
+    let mut newly_researched = Vec::new();
+    for (index, technology) in TECHNOLOGIES.iter().enumerate() {
+        let researched =
+            tech::is_researched(technology.id, sim.world.deliveries(), session.creative);
+        if researched && !announced.0[index] {
+            announced.0[index] = true;
+            newly_researched.push(technology.name);
+        }
+    }
+    if !newly_researched.is_empty() {
+        toast_text.0 = format!("Recherche débloquée : {} !", newly_researched.join(" · "));
         info!("{}", toast_text.0);
         until.0 = time.elapsed_secs() + 6.0;
-        announced.0 = reached;
     }
     let show = time.elapsed_secs() < until.0;
     let wanted = if show {
@@ -1098,6 +1580,7 @@ fn modules_line(world: &SimWorld, id: BuildingId, machine: &Machine) -> String {
     let demand = match machine {
         Machine::Extractor(e) => e.power_demand_w(),
         Machine::Furnace(f) => f.power_demand_w(),
+        Machine::Crafter(a) => a.power_demand_w(),
         _ => 0,
     };
     if stats == MachineStats::BASE && modules.is_empty() {
@@ -1175,6 +1658,36 @@ fn machine_info(world: &SimWorld, deposits: &Deposits, id: BuildingId) -> String
                 power_line(world, id, true),
             )
         }
+        Machine::Crafter(a) => {
+            let recipe = a.recipe().map_or_else(
+                || "aucune recette : choisis-en une ci-dessous".to_string(),
+                |r| {
+                    let seconds = a.craft_seconds(r);
+                    let (kind, count) = r.output();
+                    let per_min = 60.0 / seconds * count as f32;
+                    // Énergie par fabrication : puissance demandée × durée réelle.
+                    let energy_kj = a.power_demand_w() * u64::from(r.duration_ticks()) * 100
+                        / u64::from(TICK_RATE_HZ)
+                        / u64::from(a.stats.speed_percent)
+                        / 1000;
+                    format!(
+                        "{} ({seconds:.2} s, {energy_kj} kJ) · {per_min:.0} {}/min",
+                        r.describe(),
+                        kind.quantity(2)
+                            .split_once(' ')
+                            .map_or("", |(_, unit)| unit),
+                    )
+                },
+            );
+            format!(
+                "{} #{} — {recipe}\nÉtat : {} · {} fabrication(s) terminée(s)\n{}{belts}",
+                a.kind().building().name(),
+                id.0,
+                a.state().name(),
+                a.crafted_total(),
+                power_line(world, id, true),
+            )
+        }
         Machine::Storage(chest) => {
             let used = chest.slots().iter().flatten().count();
             let total: u32 = ItemKind::ALL.iter().map(|k| chest.count(*k)).sum();
@@ -1214,6 +1727,55 @@ fn machine_info(world: &SimWorld, deposits: &Deposits, id: BuildingId) -> String
             },
             power_line(world, id, false),
         ),
+        Machine::FuelGenerator(g) => {
+            let autonomy = g.autonomy_s();
+            let water = match g.kind() {
+                GeneratorKind::Biomass => {
+                    "Biomasse : récolte les arbres et buissons (clic gauche)".to_string()
+                }
+                GeneratorKind::Coal => "Charbon par l'avant · eau pompée sur place".to_string(),
+            };
+            format!(
+                "{} #{} — {}\nFournit {} kW sur {} kW · autonomie à pleine charge {} min {:02} s · {} {} entamée(s)\n{water}\n{}{belts}",
+                building.machine.kind().name(),
+                id.0,
+                if g.state() == MachineState::WaitingInput {
+                    "sans combustible"
+                } else {
+                    g.state().name()
+                },
+                g.output_w() / 1000,
+                g.kind().power_w() / 1000,
+                autonomy / 60,
+                autonomy % 60,
+                g.burned_total(),
+                g.kind().fuel().name(),
+                power_line(world, id, false),
+            )
+        }
+        Machine::Splitter(r) | Machine::Merger(r) => {
+            let waiting: Vec<String> = r.queue().map(|k| k.name().to_string()).collect();
+            let rule = if building.machine.kind() == BuildingKind::Splitter {
+                "Sert ses sorties branchées à tour de rôle (devant, gauche, droite) ; une sortie bloquée est sautée."
+            } else {
+                "Prend ses entrées à tour de rôle (derrière, gauche, droite) ; une entrée vide est sautée."
+            };
+            format!(
+                "{} #{} — {} objet(s) passés · en attente : {}\n{rule}{belts}",
+                building.machine.kind().name(),
+                id.0,
+                r.passed_total(),
+                if waiting.is_empty() {
+                    "rien".to_string()
+                } else {
+                    waiting.join(", ")
+                },
+            )
+        }
+        Machine::Foundation => format!(
+            "Fondation #{} — dalle de 4 × 4 m\nRien à régler : construis dessus, ou démonte-la (clic droit en construction) quand plus rien n'y repose.",
+            id.0
+        ),
         Machine::Pole => format!(
             "Poteau électrique #{} — portée {POLE_RANGE_M:.0} m\n{}",
             id.0,
@@ -1239,7 +1801,19 @@ fn slot_content(
         (SlotRef::Output, Some(Machine::Furnace(f))) => {
             f.output().stack().map(|s| (s.kind, s.count))
         }
-        (SlotRef::Input, Some(Machine::Furnace(f))) => f.input().stack().map(|s| (s.kind, s.count)),
+        (SlotRef::Input(_), Some(Machine::Furnace(f))) => {
+            f.input().stack().map(|s| (s.kind, s.count))
+        }
+        (SlotRef::Output, Some(Machine::Crafter(a))) => {
+            a.output().stack().map(|s| (s.kind, s.count))
+        }
+        (SlotRef::Input(_), Some(Machine::FuelGenerator(g))) => {
+            g.fuel().stack().map(|s| (s.kind, s.count))
+        }
+        (SlotRef::Input(port), Some(Machine::Crafter(a))) => a
+            .input(usize::from(port))
+            .and_then(|slot| slot.stack())
+            .map(|s| (s.kind, s.count)),
         _ => None,
     };
     stack.filter(|(_, count)| *count > 0)
@@ -1333,6 +1907,8 @@ fn update_menu(
     let progress = match machine.map(|(_, m)| m) {
         Some(Machine::Extractor(e)) => Some(e.progress_fraction()),
         Some(Machine::Furnace(f)) => Some(f.progress_fraction()),
+        Some(Machine::Crafter(a)) => Some(a.progress_fraction()),
+        Some(Machine::FuelGenerator(g)) => Some(g.burn_fraction()),
         _ => None,
     };
     if let (Some(progress), Ok(mut node)) = (progress, fill.single_mut()) {
@@ -1385,7 +1961,7 @@ fn style_buttons(
             Has<Card>,
             Has<screens::Danger>,
         ),
-        Changed<Hovered>,
+        (Changed<Hovered>, Without<technology_tree::CardId>),
     >,
 ) {
     for (hovered, mut background, is_card, danger) in &mut buttons {
@@ -1429,9 +2005,29 @@ fn update_prompt(
     target: Res<Target>,
     build: Res<BuildMode>,
     sim: Res<Simulation>,
+    deposits: Res<Deposits>,
+    plants: Res<Plants>,
+    inventory: Res<PlayerInventory>,
     mut prompt: Single<&mut Text, With<Prompt>>,
 ) {
     let wanted = match (state.get(), target.0) {
+        (
+            PlayState::Running,
+            Aim::Ground {
+                deposit: Some(id), ..
+            },
+        ) => deposits.0.get(id).map_or_else(String::new, |deposit| {
+            format!(
+                "{} · pureté {}{}",
+                capitalize(&deposit.kind.deposit_name()),
+                deposit.purity.name(),
+                if build.active && build.tool == BuildTool::Building(BuildingKind::Extractor) {
+                    " · extracteur prêt à poser"
+                } else {
+                    " · B : construire"
+                }
+            )
+        }),
         (PlayState::Running, Aim::Building { id, .. }) => {
             match sim.world.building(id).map(|b| b.machine.kind()) {
                 Some(kind) if build.active => {
@@ -1471,6 +2067,19 @@ fn update_prompt(
         (PlayState::Running, Aim::Rock { .. }) if !build.active => {
             "Clic gauche : détruire le rocher".to_string()
         }
+        (PlayState::Running, Aim::Plant { id, .. }) if !build.active => {
+            plants.0.get(id).map_or_else(String::new, |plant| {
+                let biomass = plant.species.biomass();
+                if inventory.0.space_for(ItemKind::Biomass) < biomass {
+                    format!("{} · inventaire plein", capitalize(plant.species.name()))
+                } else {
+                    format!(
+                        "{} · Clic gauche : récolter (+{biomass} biomasse)",
+                        capitalize(plant.species.name())
+                    )
+                }
+            })
+        }
         _ => String::new(),
     };
     if prompt.0 != wanted {
@@ -1487,12 +2096,15 @@ V : marche / vol · Échap : pause (ou arrêter de construire) · Maj + Échap :
 CONSTRUIRE
 B : menu de construction · Clic gauche : poser · Clic droit : démonter
 R : tourner · Convoyeur : sortie jaune, puis entrée bleue (flèches = sens)
+Fondations : vise un bord pour prolonger, le dessus pour empiler ou construire à plat
+Répartiteur (1 → 3) et fusionneur (3 → 1) : servent leurs tapis à tour de rôle
 Modules : vise une machine, ils se posent sur le toit
 Chaque pose coûte des plaques (remboursées au démontage) ; mode créatif : gratuit
 
 PROGRESSION
-Livre des plaques au hub pour débloquer les paliers (en haut à droite)
-Logistique : convoyeurs · Accélération : module de vitesse · Rendement : module d'efficacité
+U : arbre technologique · livre les ressources et pièces au hub
+Énergie : brûleur à biomasse d'abord, puis centrale à charbon au bord de l'eau
+Branches : pierre et charbon · mécanique et acier · or et électronique · pétrole · uranium
 
 PARTIE
 F5 : sauvegarder · sauvegarde automatique toutes les 2 min et en quittant
@@ -1500,7 +2112,8 @@ F5 : sauvegarder · sauvegarde automatique toutes les 2 min et en quittant
 
 INTERAGIR
 E : ouvrir la machine visée · Tab : inventaire (glisser-déposer)
-Clic gauche hors construction : détruire un rocher
+M : carte de l'île (molette : zoom, glisser : déplacer, F : recentrer)
+Clic gauche hors construction : récolter un arbre ou un buisson (biomasse), détruire un rocher
 
 VOYANTS
 Vert : actif · Orange : en attente ou sortie pleine
@@ -1512,7 +2125,7 @@ Orange : extraction · Violet : énergie · Brique : fours
 Bois : stockage · Blanc et or : hub de livraison
 
 OUTILS DE TEST
-T : vitesse du temps ×1 / ×10 / ×100 · G : +50 minerais de fer et de cuivre
+T : vitesse du temps ×1 / ×10 / ×100 · G : +50 de chaque ressource brute
 I / O : remplir / vider la machine visée · F3 : overlay debug · F12 : capture
 
 H : fermer l'aide";
@@ -1560,9 +2173,12 @@ fn spawn_help(mut commands: Commands) {
 
 fn toggle_help(
     keys: Res<ButtonInput<KeyCode>>,
+    state: Option<Res<State<PlayState>>>,
     mut help: Single<&mut Visibility, With<HelpPanel>>,
 ) {
-    if keys.just_pressed(KeyCode::KeyH) {
+    // Dans la console, H s'écrit.
+    let typing = state.is_some_and(|s| *s.get() == PlayState::Console);
+    if keys.just_pressed(KeyCode::KeyH) && !typing {
         help.toggle_visible_hidden();
     }
 }

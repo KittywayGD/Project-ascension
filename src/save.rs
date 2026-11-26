@@ -17,7 +17,7 @@ use crate::player::{MoveMode, Player, PlayerInventory};
 use crate::settings::Settings;
 use crate::simulation::Simulation;
 use crate::world::generation::WORLDGEN_VERSION;
-use crate::world::{Rocks, WorldParams};
+use crate::world::{Plants, Rocks, WorldParams};
 
 /// Plaques de fer données au départ d'une partie normale : de quoi poser extracteur,
 /// four, générateur, poteau et hub, puis lancer la production.
@@ -86,6 +86,7 @@ pub struct SaveContext<'w, 's> {
     sim: Res<'w, Simulation>,
     buildings: Res<'w, Buildings>,
     rocks: Res<'w, Rocks>,
+    plants: Res<'w, Plants>,
     inventory: Res<'w, PlayerInventory>,
     player: Single<'w, 's, (&'static Transform, &'static Player)>,
 }
@@ -99,6 +100,8 @@ impl SaveContext<'_, '_> {
                 name: self.session.name.clone(),
                 seed: self.params.seed,
                 worldgen_version: WORLDGEN_VERSION.0,
+                world_size_m: self.params.config.size_m,
+                biomes: self.params.config.biomes,
                 creative: self.session.creative,
                 created_unix: self.session.created_unix,
                 saved_unix: now_unix(),
@@ -114,6 +117,7 @@ impl SaveContext<'_, '_> {
             sim: self.sim.world.clone(),
             placed: self.buildings.0.clone(),
             destroyed_rocks: self.rocks.0.destroyed().clone(),
+            harvested_plants: self.plants.0.harvested().clone(),
         }
     }
 
@@ -155,6 +159,7 @@ fn restore_or_start(
     mut sim: ResMut<Simulation>,
     mut buildings: ResMut<Buildings>,
     mut rocks: ResMut<Rocks>,
+    mut plants: ResMut<Plants>,
     mut inventory: ResMut<PlayerInventory>,
 ) {
     let Some(pending) = pending else {
@@ -168,6 +173,15 @@ fn restore_or_start(
     buildings.0 = save.placed.clone();
     for id in &save.destroyed_rocks {
         rocks.0.destroy(*id);
+    }
+    for id in &save.harvested_plants {
+        plants.0.harvest(*id);
+    }
+    // Parties d'avant la végétation : les plantes qui pousseraient dans un bâtiment
+    // disparaissent (sans rien donner).
+    let cleared = buildings.0.clear_plants(&mut plants.0);
+    if cleared > 0 {
+        info!("{cleared} plantes retirées sous des bâtiments existants");
     }
     inventory.0 = save.player.inventory.clone();
     info!(

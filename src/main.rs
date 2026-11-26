@@ -13,6 +13,7 @@ mod interaction;
 mod inventory;
 mod persistence;
 mod player;
+mod render_scale;
 mod save;
 mod scene;
 mod settings;
@@ -39,6 +40,7 @@ fn main() -> AppExit {
     let mut app = App::new();
     app.insert_resource(building::DemoRequested(options.demo))
         .insert_resource(debug::capture::CaptureRequest(options.screenshot.clone()))
+        .insert_resource(debug::capture::CaptureBench(options.bench))
         .insert_resource(debug::capture::TitleCaptureRequest(
             options.title_screenshot.clone(),
         ))
@@ -104,7 +106,7 @@ fn main() -> AppExit {
             .map(|name| persistence::new_slot_id(&persistence::save_dir(), name));
         app.insert_resource(WorldParams {
             seed,
-            config: WorldGenConfig::default(),
+            config: WorldGenConfig::new_world(options.size_m),
         })
         .insert_resource(game::GameSession {
             slot,

@@ -3,14 +3,14 @@
 //! changement visuel sans jouer).
 //!
 //! `--screenshot vue.png` produit `vue-usine.png`, `vue-detail.png`, `vue-paysage.png`,
-//! `vue-pause.png` (menu pause), `vue-construction.png` (menu de construction) et
-//! `vue-options.png` (options).
+//! `vue-carte.png` (carte de l'île), `vue-pause.png` (menu pause), `vue-construction.png` (menu de construction) et
+//! `vue-options.png` (options), puis, dans un monde à biomes, une vue à hauteur d'homme et
+//! une vue haute de chacun (`vue-biome-foret.png`, `vue-biome-foret-haut.png`…).
 //! Les vues visent le centre des bâtiments posés (lancer avec `--demo`), sinon le joueur.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 use bevy::transform::TransformSystems;
@@ -22,6 +22,7 @@ use crate::player::{MoveMode, Player};
 use crate::settings::OptionsOpen;
 use crate::ui::OpenMenu;
 use crate::world::Terrain;
+use crate::world::biome::Biome;
 
 /// Dossier des captures F12 (ignoré par Git).
 const SCREENSHOT_DIR: &str = "screenshots";
@@ -29,6 +30,15 @@ const SCREENSHOT_DIR: &str = "screenshots";
 const WARMUP_FRAMES: u32 = 240;
 /// Frames entre deux vues (ombres et exposition stabilisées).
 const FRAMES_PER_VIEW: u32 = 45;
+/// Frames d'une vue de biome : le décor se charge après un long déplacement.
+const FRAMES_PER_BIOME: u32 = 150;
+
+/// `--bench` : chaque vue dure ce multiple de sa durée normale, pour une moyenne stable.
+const BENCH_FRAME_FACTOR: u32 = 4;
+
+/// `--bench` demandé avec `--screenshot`.
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct CaptureBench(pub bool);
 
 /// Chemin demandé par `--screenshot` ; `None` en partie normale.
 #[derive(Resource, Debug, Clone, Default)]
@@ -42,12 +52,16 @@ enum View {
     Detail,
     /// Vue haute et lointaine : relief, mer, brouillard, ciel.
     Landscape,
+    /// Carte de l'île (M) ouverte.
+    Map,
     /// Menu pause par-dessus l'usine.
     Pause,
     /// Menu de construction (B) ouvert.
     BuildMenu,
     /// Options ouvertes depuis le menu pause.
     Options,
+    /// Dans un biome, à hauteur d'homme ou (`true`) en l'air.
+    Biome(Biome, bool),
 }
 
 impl View {
@@ -55,16 +69,36 @@ impl View {
     fn play_state(self) -> PlayState {
         match self {
             View::Pause | View::Options => PlayState::Paused,
-            View::BuildMenu => PlayState::Menu,
-            View::Factory | View::Detail | View::Landscape => PlayState::Running,
+            View::BuildMenu | View::Map => PlayState::Menu,
+            View::Factory | View::Detail | View::Landscape | View::Biome(..) => PlayState::Running,
         }
     }
 }
 
-const VIEWS: [(View, &str); 6] = [
+/// Vues à prendre : les vues fixes, puis celles des biomes s'il y en a.
+fn views(biomes: bool) -> Vec<(View, String)> {
+    let mut views: Vec<(View, String)> = VIEWS
+        .iter()
+        .map(|&(view, suffix)| (view, suffix.to_string()))
+        .collect();
+    if biomes {
+        for biome in Biome::ALL {
+            let name = match biome {
+                Biome::Forest => "foret",
+                other => other.name(),
+            };
+            views.push((View::Biome(biome, false), format!("biome-{name}")));
+            views.push((View::Biome(biome, true), format!("biome-{name}-haut")));
+        }
+    }
+    views
+}
+
+const VIEWS: [(View, &str); 7] = [
     (View::Factory, "usine"),
     (View::Detail, "detail"),
     (View::Landscape, "paysage"),
+    (View::Map, "carte"),
     (View::Pause, "pause"),
     (View::BuildMenu, "construction"),
     (View::Options, "options"),
@@ -78,13 +112,25 @@ pub struct TitleCaptureRequest(pub Option<PathBuf>);
 struct CaptureRun {
     frame: u32,
     saved: usize,
+    /// Durées des frames mesurées dans la vue en cours (seconde moitié de la vue,
+    /// une fois le décor chargé).
+    frame_times: Vec<f32>,
 }
 
 pub struct CapturePlugin;
 
 impl Plugin for CapturePlugin {
     fn build(&self, app: &mut App) {
+        // Mesure : rendre en continu même fenêtre sans focus (sinon Bevy plafonne à 60 Hz).
+        if app
+            .world()
+            .get_resource::<CaptureBench>()
+            .is_some_and(|bench| bench.0)
+        {
+            app.insert_resource(bevy::winit::WinitSettings::continuous());
+        }
         app.init_resource::<CaptureRequest>()
+            .init_resource::<CaptureBench>()
             .init_resource::<TitleCaptureRequest>()
             .add_systems(
                 Update,
@@ -166,17 +212,20 @@ fn auto_capture(
     mut overlay: Query<&mut Visibility, With<super::DebugOverlay>>,
     mut menu: ResMut<OpenMenu>,
     mut options: ResMut<OptionsOpen>,
-    diagnostics: Res<DiagnosticsStore>,
+    bench: Res<CaptureBench>,
+    time: Res<Time<Real>>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
     let Some(base) = &request.0 else { return };
+    let factor = if bench.0 { BENCH_FRAME_FACTOR } else { 1 };
     run.frame += 1;
     for mut visibility in &mut overlay {
         *visibility = Visibility::Hidden;
     }
 
-    if run.saved >= VIEWS.len() {
+    let views = views(terrain.0.config().biomes);
+    if run.saved >= views.len() {
         exit.write(AppExit::Success);
         return;
     }
@@ -186,8 +235,20 @@ fn auto_capture(
         }
         return;
     };
-    let index = (elapsed / FRAMES_PER_VIEW) as usize;
-    let Some(&(view, suffix)) = VIEWS.get(index) else {
+    // Vue en cours et frames écoulées depuis son début.
+    let mut left = elapsed;
+    let Some((view, suffix, frames)) = views.into_iter().find_map(|(view, suffix)| {
+        let frames = factor
+            * match view {
+                View::Biome(..) => FRAMES_PER_BIOME,
+                _ => FRAMES_PER_VIEW,
+            };
+        if left < frames {
+            return Some((view, suffix, frames));
+        }
+        left -= frames;
+        None
+    }) else {
         return;
     };
     let wants_options = matches!(view, View::Options);
@@ -197,31 +258,101 @@ fn auto_capture(
     let wanted = view.play_state();
     if *state.get() != wanted {
         if wanted == PlayState::Menu {
-            *menu = OpenMenu::Build;
+            *menu = if matches!(view, View::Map) {
+                OpenMenu::Map
+            } else {
+                OpenMenu::Build
+            };
         }
         next.set(wanted);
     }
 
     let (mut transform, mut player) = player.into_inner();
     player.mode = MoveMode::Fly;
-    *transform = camera_for(view, &terrain, &buildings, transform.translation);
+    // La recherche d'un biome est longue : une fois par vue suffit.
+    if left == 0 || !matches!(view, View::Biome(..)) {
+        *transform = camera_for(view, &terrain, &buildings, transform.translation);
+    }
 
-    if elapsed % FRAMES_PER_VIEW == FRAMES_PER_VIEW - 1 {
-        let path = view_path(base, suffix);
+    if left == 0 {
+        run.frame_times.clear();
+    } else if left >= frames / 2 {
+        run.frame_times.push(time.delta_secs());
+    }
+
+    if left == frames - 1 {
+        let path = view_path(base, &suffix);
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             let _ = std::fs::create_dir_all(dir);
         }
-        let fps = diagnostics
-            .get(&FrameTimeDiagnosticsPlugin::FPS)
-            .and_then(|d| d.smoothed())
-            .unwrap_or(0.0);
-        info!("Capture automatique : {} ({fps:.0} FPS)", path.display());
+        let stats = FrameStats::from_times(&run.frame_times);
+        run.frame_times.clear();
+        info!("Capture automatique : {} ({stats})", path.display());
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path))
-            .observe(|_: On<ScreenshotCaptured>, mut run: ResMut<CaptureRun>| {
-                run.saved += 1;
-            });
+            .observe(
+                |captured: On<ScreenshotCaptured>, mut run: ResMut<CaptureRun>| {
+                    run.saved += 1;
+                    if captured.image.data.as_deref().is_some_and(is_black) {
+                        warn!(
+                            "Capture noire : fenêtre masquée ou sur un autre bureau, \
+                             vue et FPS de cette capture invalides"
+                        );
+                    }
+                },
+            );
+    }
+}
+
+/// Image entièrement noire : macOS ne dessine pas une fenêtre cachée (et les FPS mesurés
+/// sont alors sans valeur).
+fn is_black(pixels: &[u8]) -> bool {
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .step_by(97)
+        .all(|p| p[0] < 4 && p[1] < 4 && p[2] < 4)
+}
+
+/// Images par seconde d'une vue : moyenne et pire frame (en ms), sur les frames mesurées.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FrameStats {
+    frames: usize,
+    mean_ms: f32,
+    worst_ms: f32,
+}
+
+impl FrameStats {
+    fn from_times(times: &[f32]) -> Self {
+        let total: f32 = times.iter().sum();
+        Self {
+            frames: times.len(),
+            mean_ms: if times.is_empty() {
+                0.0
+            } else {
+                total * 1000.0 / times.len() as f32
+            },
+            worst_ms: times
+                .iter()
+                .fold(0.0_f32, |worst, &t| worst.max(t * 1000.0)),
+        }
+    }
+}
+
+impl std::fmt::Display for FrameStats {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let fps = if self.mean_ms > 0.0 {
+            1000.0 / self.mean_ms
+        } else {
+            0.0
+        };
+        write!(
+            f,
+            "{fps:.0} FPS, {:.1} ms en moyenne, pire {:.1} ms sur {} frames",
+            self.mean_ms, self.worst_ms, self.frames
+        )
     }
 }
 
@@ -229,6 +360,16 @@ fn auto_capture(
 fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Vec3) -> Transform {
     let field = &terrain.0;
     let ground = |x: f32, z: f32| field.height_at(x, z).max(0.0);
+    if let View::Biome(biome, high) = view {
+        let home = field.find_spawn().unwrap_or((0.0, 0.0));
+        let (x, z) = field.find_biome(biome, home).unwrap_or(home);
+        let up = if high { 45.0 } else { 2.2 };
+        let eye = Vec3::new(x, ground(x, z) + up, z);
+        // Regard vers l'extérieur de l'île, donc vers le cœur du biome.
+        let away = Vec3::new(x - home.0, 0.0, z - home.1).normalize_or(Vec3::X);
+        let target = eye + away * 100.0 - Vec3::Y * if high { 22.0 } else { 2.0 };
+        return Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    }
     let placed: Vec<Vec3> = buildings
         .0
         .iter()
@@ -241,11 +382,12 @@ fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Ve
     };
 
     let (offset, height, look_up) = match view {
-        View::Factory | View::Pause | View::BuildMenu | View::Options => {
+        View::Factory | View::Pause | View::BuildMenu | View::Options | View::Map => {
             (Vec3::new(16.0, 0.0, 16.0), 11.0, 0.5)
         }
         View::Detail => (Vec3::new(7.0, 0.0, -6.0), 3.2, 1.2),
         View::Landscape => (Vec3::new(-120.0, 0.0, -150.0), 70.0, 0.0),
+        View::Biome(..) => unreachable!("traité plus haut"),
     };
     let x = center.x + offset.x;
     let z = center.z + offset.z;
@@ -256,6 +398,23 @@ fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn black_frames_are_detected() {
+        assert!(is_black(&[0, 0, 0, 255].repeat(1000)));
+        let mut pixels = [0, 0, 0, 255].repeat(1000);
+        pixels[97 * 4 * 3] = 200;
+        assert!(!is_black(&pixels));
+    }
+
+    #[test]
+    fn frame_stats_average_and_worst() {
+        let stats = FrameStats::from_times(&[0.010, 0.020, 0.030]);
+        assert_eq!(stats.frames, 3);
+        assert!((stats.mean_ms - 20.0).abs() < 1e-3);
+        assert!((stats.worst_ms - 30.0).abs() < 1e-3);
+        assert_eq!(FrameStats::from_times(&[]).mean_ms, 0.0);
+    }
 
     #[test]
     fn view_paths_keep_folder_and_extension() {

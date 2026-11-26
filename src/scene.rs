@@ -1,8 +1,9 @@
 //! Scène de démonstration standard (`--demo`), en Rust pur.
 //!
 //! Construit près du point d'apparition une petite usine complète et automatique :
-//! extracteur (gisement de départ) → convoyeur → four → convoyeur → hub, alimentée par
-//! deux générateurs via un poteau, avec des modules de vitesse et d'efficacité.
+//! extracteur (gisement de départ) → four → assembleur d'engrenages → hub, reliés par
+//! des convoyeurs et alimentés par deux générateurs via un poteau, avec des modules de
+//! vitesse et d'efficacité sur l'extracteur et le four.
 //!
 //! La scène passe par **les mêmes règles de placement que le joueur** (`placement.rs`) :
 //! si une disposition est refusée (rocher, pente…), la suivante est essayée.
@@ -11,10 +12,12 @@ use bevy::math::{Quat, Vec3};
 
 use crate::building::placement::{PlacedBuildings, PlacementContext, preview, preview_conveyor};
 use crate::simulation::modules::ModuleKind;
-use crate::simulation::sim_world::{BuildingId, BuildingKind, SimWorld};
+use crate::simulation::production::CraftRecipe;
+use crate::simulation::sim_world::{BuildingId, BuildingKind, Machine, SimWorld};
 use crate::world::deposits::DepositField;
 use crate::world::generation::HeightField;
 use crate::world::rocks::RockField;
+use crate::world::vegetation::Vegetation;
 
 /// Bilan de la scène construite.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,7 +85,8 @@ fn try_layout(
     let layout = [
         (BuildingKind::Extractor, center),
         (BuildingKind::Furnace, center + forward * 7.0),
-        (BuildingKind::Hub, center + forward * 14.0),
+        (BuildingKind::Assembler, center + forward * 14.0),
+        (BuildingKind::Hub, center + forward * 21.0),
         (BuildingKind::Pole, center + forward * 7.0 + right * 4.0),
         (
             BuildingKind::Generator,
@@ -94,6 +98,9 @@ fn try_layout(
         ),
     ];
 
+    // La végétation est ignorée ici : l'appelant dégage ensuite les plantes sous la scène
+    // (`PlacedBuildings::clear_plants`).
+    let no_plants = Vegetation::default();
     let mut ids = Vec::new();
     for (kind, position) in layout {
         let aim = Vec3::new(
@@ -105,6 +112,7 @@ fn try_layout(
             field,
             deposits,
             rocks,
+            plants: &no_plants,
             sim,
             placed,
             // Le joueur n'est pas pris en compte : il apparaît à l'écart.
@@ -119,15 +127,20 @@ fn try_layout(
         placed.insert(id, p.building);
         ids.push(id);
     }
-    let (extractor, furnace, hub) = (ids[0], ids[1], ids[2]);
+    let (extractor, furnace, assembler, hub) = (ids[0], ids[1], ids[2], ids[3]);
+    match &mut sim.building_mut(assembler)?.machine {
+        Machine::Crafter(a) => a.set_recipe(CraftRecipe::Gear).then_some(())?,
+        _ => return None,
+    }
 
     let mut conveyors = 0;
-    for (from, to) in [(extractor, furnace), (furnace, hub)] {
+    for (from, to) in [(extractor, furnace), (furnace, assembler), (assembler, hub)] {
         connect(field, sim, placed, from, to)?;
         conveyors += 1;
     }
 
-    // Vitesse + efficacité sur les deux machines : 45/min chacune, 39 + 65 kW pour 200 kW.
+    // Vitesse + efficacité sur l'extracteur et le four : 45/min chacun, 39 + 65 kW, plus
+    // 40 kW pour l'assembleur, sur 200 kW.
     let mut modules = 0;
     for host in [extractor, furnace] {
         for (socket, kind) in [(0, ModuleKind::Speed), (1, ModuleKind::Efficiency)] {
@@ -152,7 +165,8 @@ fn connect(
 ) -> Option<BuildingId> {
     let p = preview_conveyor(from, Some(to), Vec3::ZERO, sim, placed, field)?;
     p.result.ok()?;
-    sim.add_conveyor(from, to, p.start.distance(p.end)).ok()
+    sim.add_conveyor(from, p.from_port, to, p.to_port, p.start.distance(p.end))
+        .ok()
 }
 
 #[cfg(test)]
@@ -187,7 +201,7 @@ mod tests {
 
     /// Scène test standard : 5 minutes simulées sans fenêtre, tout doit arriver au hub.
     #[test]
-    fn demo_scene_delivers_plates_unattended() {
+    fn demo_scene_delivers_gears_unattended() {
         let (field, rocks, deposits) = world(42);
         let mut sim = SimWorld::default();
         let mut placed = PlacedBuildings::default();
@@ -195,22 +209,18 @@ mod tests {
         assert_eq!(
             scene,
             DemoScene {
-                buildings: 6,
-                conveyors: 2,
+                buildings: 7,
+                conveyors: 3,
                 modules: 4
             }
         );
         for _ in 0..5 * TICKS_PER_MINUTE {
             sim.step();
         }
-        // 45 plaques/min au régime établi, moins le temps de mise en route.
-        let plates = sim.deliveries().total(ItemKind::IronPlate);
-        assert!((190..=225).contains(&plates), "{plates} plaques livrées");
-        assert_eq!(
-            crate::simulation::tech::tier_reached(sim.deliveries()),
-            1,
-            "50 plaques de fer : palier « Logistique » atteint"
-        );
+        // L'assembleur limite la chaîne : 15 engrenages/min (30 plaques/min sur les 45
+        // fondues), moins le temps de mise en route.
+        let gears = sim.deliveries().total(ItemKind::IronGear);
+        assert!((65..=75).contains(&gears), "{gears} engrenages livrés");
     }
 
     #[test]

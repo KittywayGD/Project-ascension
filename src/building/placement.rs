@@ -14,14 +14,29 @@ use crate::collision::{Obstacle, ray_aabb};
 use crate::simulation::energy::POLE_RANGE_M;
 use crate::simulation::modules::{ModuleError, ModuleKind};
 use crate::simulation::sim_world::{BuildingId, BuildingKind, ConveyorError, SimWorld};
-use crate::world::deposits::{DepositField, DepositId};
+use crate::world::deposits::{DepositField, DepositId, INTAKE_MIN_DEPTH_M};
 use crate::world::generation::HeightField;
 use crate::world::rocks::RockField;
+use crate::world::vegetation::Vegetation;
 
 /// Pas de la grille de placement hors gisement.
 pub const GRID_M: f32 = 1.0;
 /// Hauteur maximale d'une fondation (au-delà, le terrain est jugé trop pentu).
 pub const MAX_FOUNDATION_M: f32 = 2.5;
+/// Pilotis d'une centrale à charbon posée dans l'eau : plus hauts qu'une fondation.
+pub const MAX_PIER_M: f32 = 6.0;
+/// Plateau d'une construction sur l'eau, au-dessus de la mer (y = 0).
+pub const DECK_ABOVE_SEA_M: f32 = 0.4;
+/// Profondeur d'eau maximale sous le centre d'une construction sur pilotis.
+pub const MAX_PIER_DEPTH_M: f32 = 3.0;
+/// Côté d'une fondation et pas de leur grille mondiale.
+pub const FOUNDATION_CELL_M: f32 = 4.0;
+/// Les fondations posées sur le terrain ont leur dessus à un multiple de 50 cm.
+pub const FOUNDATION_LEVEL_M: f32 = 0.5;
+/// Hauteur gagnée en empilant une fondation sur une autre.
+pub const FOUNDATION_STACK_M: f32 = 1.0;
+/// Hauteur maximale du pilier sous une fondation.
+pub const MAX_SLAB_SUPPORT_M: f32 = 8.0;
 
 /// Encombrement d'un type de bâtiment.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -38,7 +53,8 @@ pub fn dims(kind: BuildingKind) -> Dims {
     match kind {
         BuildingKind::Extractor => Dims {
             half: 1.5,
-            height: 2.3,
+            // Jusqu'au voyant posé sur la tête laser.
+            height: 3.1,
             cable_height: 1.45,
         },
         BuildingKind::Generator => Dims {
@@ -66,16 +82,77 @@ pub fn dims(kind: BuildingKind) -> Dims {
             height: 3.4,
             cable_height: 2.0,
         },
+        BuildingKind::Assembler => Dims {
+            half: 1.5,
+            // Jusqu'au haut du portique.
+            height: 2.6,
+            cable_height: 1.9,
+        },
+        BuildingKind::Crusher => Dims {
+            half: 1.5,
+            // Jusqu'au voyant posé sur la trémie.
+            height: 2.7,
+            cable_height: 1.9,
+        },
+        BuildingKind::Mill => Dims {
+            half: 1.5,
+            // Jusqu'au haut des cylindres.
+            height: 2.3,
+            cable_height: 1.6,
+        },
+        BuildingKind::BiomassBurner => Dims {
+            half: 1.0,
+            // Jusqu'au haut de la cheminée.
+            height: 2.7,
+            cable_height: 1.5,
+        },
+        BuildingKind::Splitter | BuildingKind::Merger => Dims {
+            half: 1.0,
+            height: 1.1,
+            cable_height: 0.0,
+        },
+        BuildingKind::Foundation => Dims {
+            half: FOUNDATION_CELL_M / 2.0,
+            // Le dessus de la dalle est le plateau : rien ne dépasse au-dessus.
+            height: 0.0,
+            cable_height: 0.0,
+        },
+        BuildingKind::CoalGenerator => Dims {
+            half: 2.0,
+            // Jusqu'au haut de la cheminée.
+            height: 4.6,
+            cable_height: 2.6,
+        },
     }
 }
 
-/// Position locale de la sortie (face où un convoyeur se branche), à rotation 0.
-pub fn output_port(kind: BuildingKind) -> Option<Vec3> {
+/// Positions locales des sorties (faces où un convoyeur se branche), à rotation 0, dans
+/// l'ordre des ports (leur nombre est celui de `BuildingKind::output_ports`). Le
+/// répartiteur en a trois : devant, à gauche et à droite.
+pub fn output_ports(kind: BuildingKind) -> &'static [Vec3] {
+    const EXTRACTOR: [Vec3; 1] = [Vec3::new(0.0, 0.6, -1.5)];
+    const FURNACE: [Vec3; 1] = [Vec3::new(0.0, 0.7, -1.5)];
+    const CRAFTER: [Vec3; 1] = [Vec3::new(0.0, 0.6, -1.5)];
+    const STORAGE: [Vec3; 1] = [Vec3::new(0.0, 0.5, -1.0)];
+    const ROUTER_FRONT: [Vec3; 1] = [Vec3::new(0.0, 0.5, -1.0)];
+    const ROUTER_SIDES: [Vec3; 3] = [
+        Vec3::new(0.0, 0.5, -1.0),
+        Vec3::new(-1.0, 0.5, 0.0),
+        Vec3::new(1.0, 0.5, 0.0),
+    ];
     match kind {
-        BuildingKind::Extractor => Some(Vec3::new(0.0, 0.6, -1.5)),
-        BuildingKind::Furnace => Some(Vec3::new(0.0, 0.7, -1.5)),
-        BuildingKind::Storage => Some(Vec3::new(0.0, 0.5, -1.0)),
-        BuildingKind::Generator | BuildingKind::Pole | BuildingKind::Hub => None,
+        BuildingKind::Extractor => &EXTRACTOR,
+        BuildingKind::Furnace => &FURNACE,
+        BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => &CRAFTER,
+        BuildingKind::Storage => &STORAGE,
+        BuildingKind::Splitter => &ROUTER_SIDES,
+        BuildingKind::Merger => &ROUTER_FRONT,
+        BuildingKind::Generator
+        | BuildingKind::Pole
+        | BuildingKind::Hub
+        | BuildingKind::BiomassBurner
+        | BuildingKind::CoalGenerator
+        | BuildingKind::Foundation => &[],
     }
 }
 
@@ -84,9 +161,18 @@ pub fn output_port(kind: BuildingKind) -> Option<Vec3> {
 pub fn module_sockets(kind: BuildingKind) -> &'static [Vec3] {
     const EXTRACTOR: [Vec3; 2] = [Vec3::new(-0.75, 1.4, 0.6), Vec3::new(0.75, 1.4, 0.6)];
     const FURNACE: [Vec3; 2] = [Vec3::new(-0.55, 2.0, 0.55), Vec3::new(0.5, 2.0, -0.5)];
+    // Devant le portique, sur le plateau du toit.
+    const ASSEMBLER: [Vec3; 2] = [Vec3::new(-0.7, 1.4, -0.7), Vec3::new(0.7, 1.4, -0.7)];
+    // Sur le plateau, devant la trémie.
+    const CRUSHER: [Vec3; 2] = [Vec3::new(-0.7, 1.22, -0.75), Vec3::new(0.7, 1.22, -0.75)];
+    // Sur le capot, à l'arrière des cylindres.
+    const MILL: [Vec3; 2] = [Vec3::new(-0.7, 1.02, 0.75), Vec3::new(0.7, 1.02, 0.75)];
     match kind {
         BuildingKind::Extractor => &EXTRACTOR,
         BuildingKind::Furnace => &FURNACE,
+        BuildingKind::Assembler => &ASSEMBLER,
+        BuildingKind::Crusher => &CRUSHER,
+        BuildingKind::Mill => &MILL,
         _ => &[],
     }
 }
@@ -94,12 +180,47 @@ pub fn module_sockets(kind: BuildingKind) -> &'static [Vec3] {
 /// Demi-dimensions d'un module posé (boîte au-dessus de son emplacement).
 pub const MODULE_HALF: Vec3 = Vec3::new(0.35, 0.225, 0.35);
 
-/// Position locale de l'entrée, à rotation 0.
-pub fn input_port(kind: BuildingKind) -> Option<Vec3> {
+/// Positions locales des entrées, à rotation 0, dans l'ordre des ports (leur nombre est
+/// celui de `BuildingKind::input_ports`). L'assembleur en a trois côte à côte à l'arrière.
+pub fn input_ports(kind: BuildingKind) -> &'static [Vec3] {
+    const FURNACE: [Vec3; 1] = [Vec3::new(0.0, 0.7, 1.5)];
+    const STORAGE: [Vec3; 1] = [Vec3::new(0.0, 0.5, 1.0)];
+    const HUB: [Vec3; 1] = [Vec3::new(0.0, 0.6, 1.5)];
+    const ASSEMBLER: [Vec3; 3] = [
+        Vec3::new(-0.9, 0.6, 1.5),
+        Vec3::new(0.0, 0.6, 1.5),
+        Vec3::new(0.9, 0.6, 1.5),
+    ];
+    const CRAFTER: [Vec3; 1] = [Vec3::new(0.0, 0.6, 1.5)];
+    const BIOMASS: [Vec3; 1] = [Vec3::new(0.0, 0.5, 1.0)];
+    // L'arrière de la centrale pompe l'eau : le charbon entre par l'avant, côté terre.
+    const COAL: [Vec3; 1] = [Vec3::new(0.0, 0.6, -2.0)];
+    const SPLITTER: [Vec3; 1] = [Vec3::new(0.0, 0.5, 1.0)];
+    // Le fusionneur reçoit par l'arrière et les deux côtés.
+    const MERGER: [Vec3; 3] = [
+        Vec3::new(0.0, 0.5, 1.0),
+        Vec3::new(-1.0, 0.5, 0.0),
+        Vec3::new(1.0, 0.5, 0.0),
+    ];
     match kind {
-        BuildingKind::Furnace => Some(Vec3::new(0.0, 0.7, 1.5)),
-        BuildingKind::Storage => Some(Vec3::new(0.0, 0.5, 1.0)),
-        BuildingKind::Hub => Some(Vec3::new(0.0, 0.6, 1.5)),
+        BuildingKind::Splitter => &SPLITTER,
+        BuildingKind::Merger => &MERGER,
+        BuildingKind::BiomassBurner => &BIOMASS,
+        BuildingKind::CoalGenerator => &COAL,
+        BuildingKind::Crusher | BuildingKind::Mill => &CRAFTER,
+        BuildingKind::Furnace => &FURNACE,
+        BuildingKind::Storage => &STORAGE,
+        BuildingKind::Hub => &HUB,
+        BuildingKind::Assembler => &ASSEMBLER,
+        _ => &[],
+    }
+}
+
+/// Prise d'eau (repère local, rotation 0) des bâtiments qui pompent leur eau sur place :
+/// ce point doit être dans l'eau.
+pub fn water_intake(kind: BuildingKind) -> Option<Vec3> {
+    match kind {
+        BuildingKind::CoalGenerator => Some(Vec3::new(0.0, 0.0, 3.0)),
         _ => None,
     }
 }
@@ -156,12 +277,16 @@ impl PlacedBuilding {
             .map(|p| self.to_world(*p))
     }
 
-    pub fn output_world(&self) -> Option<Vec3> {
-        output_port(self.kind).map(|p| self.to_world(p))
+    pub fn output_world(&self, port: u8) -> Option<Vec3> {
+        output_ports(self.kind)
+            .get(usize::from(port))
+            .map(|p| self.to_world(*p))
     }
 
-    pub fn input_world(&self) -> Option<Vec3> {
-        input_port(self.kind).map(|p| self.to_world(p))
+    pub fn input_world(&self, port: u8) -> Option<Vec3> {
+        input_ports(self.kind)
+            .get(usize::from(port))
+            .map(|p| self.to_world(*p))
     }
 
     /// Point d'accroche des câbles électriques.
@@ -169,10 +294,25 @@ impl PlacedBuilding {
         Vec3::new(self.x, self.base_y + self.dims().cable_height, self.z)
     }
 
-    /// Les emprises se chevauchent-elles (se toucher est permis) ?
+    /// Sommet : haut de la machine, ou dessus de la dalle pour une fondation.
+    pub fn top(&self) -> f32 {
+        self.base_y + self.dims().height
+    }
+
+    /// Les volumes se chevauchent-ils (se toucher est permis) ? Un bâtiment posé sur une
+    /// fondation la touche par-dessus sans la chevaucher.
     fn overlaps(&self, other: &PlacedBuilding) -> bool {
         let (a, b) = (self.dims().half, other.dims().half);
-        (self.x - other.x).abs() < a + b && (self.z - other.z).abs() < a + b
+        (self.x - other.x).abs() < a + b - 1e-3
+            && (self.z - other.z).abs() < a + b - 1e-3
+            && self.foundation_bottom < other.top() - 1e-3
+            && other.foundation_bottom < self.top() - 1e-3
+    }
+
+    /// Le point (x, z) est-il sur cette emprise (bords compris, à 1 mm près) ?
+    fn covers(&self, x: f32, z: f32) -> bool {
+        let half = self.dims().half + 1e-3;
+        (x - self.x).abs() <= half && (z - self.z).abs() <= half
     }
 }
 
@@ -203,11 +343,80 @@ impl PlacedBuildings {
         self.buildings.values().map(PlacedBuilding::obstacle)
     }
 
-    /// Extrémités d'un convoyeur : de la sortie de `from` à l'entrée de `to`.
-    pub fn conveyor_ends(&self, from: BuildingId, to: BuildingId) -> Option<(Vec3, Vec3)> {
+    /// Fondation touchée au point `hit` (sur son dessus ou ses côtés), s'il y en a une.
+    pub fn foundation_hit(&self, hit: Vec3) -> Option<&PlacedBuilding> {
+        self.buildings
+            .values()
+            .filter(|b| b.kind == BuildingKind::Foundation && b.covers(hit.x, hit.z))
+            .filter(|b| (b.foundation_bottom - 0.15..=b.base_y + 0.15).contains(&hit.y))
+            .max_by(|a, b| a.base_y.total_cmp(&b.base_y))
+    }
+
+    /// Une emprise carrée est-elle entièrement portée par des fondations dont le dessus est
+    /// à la hauteur `top` ? On teste les coins et le centre : les fondations font 4 m et
+    /// sont alignées, une emprise d'au plus 4 m touche au plus 4 cases, toutes vues.
+    pub fn supports(&self, x: f32, z: f32, half: f32, top: f32) -> bool {
+        let inset = half - 0.05;
+        [
+            (0.0, 0.0),
+            (-inset, -inset),
+            (-inset, inset),
+            (inset, -inset),
+            (inset, inset),
+        ]
+        .iter()
+        .all(|&(ox, oz)| {
+            self.buildings.values().any(|b| {
+                b.kind == BuildingKind::Foundation
+                    && (b.base_y - top).abs() < 0.01
+                    && b.covers(x + ox, z + oz)
+            })
+        })
+    }
+
+    /// Bâtiments posés sur `id` (une fondation) : on ne peut pas la démonter dessous.
+    pub fn resting_on(&self, id: BuildingId) -> usize {
+        let Some(base) = self.get(id) else {
+            return 0;
+        };
+        if base.kind != BuildingKind::Foundation {
+            return 0;
+        }
+        self.buildings
+            .iter()
+            .filter(|(other, b)| {
+                **other != id
+                    && (b.foundation_bottom - base.base_y).abs() < 0.01
+                    && (b.x - base.x).abs() < b.dims().half + base.dims().half - 1e-3
+                    && (b.z - base.z).abs() < b.dims().half + base.dims().half - 1e-3
+            })
+            .count()
+    }
+
+    /// Retire les plantes sous les bâtiments posés (scène de démo, parties d'avant la
+    /// végétation). Retourne leur nombre.
+    pub fn clear_plants(&self, plants: &mut Vegetation) -> usize {
+        self.buildings
+            .values()
+            .map(|b| {
+                let h = b.dims().half;
+                plants.clear_rect(b.x - h, b.x + h, b.z - h, b.z + h)
+            })
+            .sum()
+    }
+
+    /// Extrémités d'un convoyeur : de la sortie `from_port` de `from` à l'entrée `to_port`
+    /// de `to`.
+    pub fn conveyor_ends(
+        &self,
+        from: BuildingId,
+        from_port: u8,
+        to: BuildingId,
+        to_port: u8,
+    ) -> Option<(Vec3, Vec3)> {
         Some((
-            self.get(from)?.output_world()?,
-            self.get(to)?.input_world()?,
+            self.get(from)?.output_world(from_port)?,
+            self.get(to)?.input_world(to_port)?,
         ))
     }
 
@@ -221,7 +430,7 @@ impl PlacedBuildings {
     ) -> Option<(BuildingId, f32)> {
         sim.conveyors()
             .filter_map(|(id, c)| {
-                let (a, b) = self.conveyor_ends(c.from, c.to)?;
+                let (a, b) = self.conveyor_ends(c.from, c.from_port, c.to, c.to_port)?;
                 let (t, gap) = ray_segment(origin, direction, a, b);
                 (gap <= 0.4 && t <= max_distance).then_some((id, t))
             })
@@ -278,6 +487,11 @@ pub enum PlacementError {
     TooSteep,
     DepositOccupied,
     BlockedByRock,
+    BlockedByPlant,
+    NeedsWater,
+    TooDeep,
+    NotSupported,
+    TerrainInTheWay,
     BlockedByBuilding,
     BlockedByPlayer,
 }
@@ -288,9 +502,24 @@ impl PlacementError {
             PlacementError::NoDeposit => "un extracteur doit être posé sur un gisement",
             PlacementError::OnDeposit => "laisse les gisements libres pour les extracteurs",
             PlacementError::Underwater => "impossible de construire dans l'eau",
-            PlacementError::TooSteep => "terrain trop pentu (fondation de plus de 2,5 m)",
+            PlacementError::TooSteep => {
+                "terrain trop pentu (socle de plus de 2,5 m) : pose des fondations"
+            }
             PlacementError::DepositOccupied => "ce gisement a déjà un extracteur",
             PlacementError::BlockedByRock => "un rocher gêne : détruis-le d'abord",
+            PlacementError::BlockedByPlant => {
+                "de la végétation gêne : récolte-la d'abord (clic gauche)"
+            }
+            PlacementError::NeedsWater => {
+                "la prise d'eau (arrière) doit plonger dans l'eau : pose-la au bord du rivage, dos à la mer"
+            }
+            PlacementError::TooDeep => "eau trop profonde pour les pilotis (3 m au plus)",
+            PlacementError::NotSupported => {
+                "le bâtiment déborde : il doit reposer entièrement sur des fondations au même niveau"
+            }
+            PlacementError::TerrainInTheWay => {
+                "le relief dépasse : empile d'abord une fondation, ou pose-la plus haut"
+            }
             PlacementError::BlockedByBuilding => "un autre bâtiment occupe la place",
             PlacementError::BlockedByPlayer => "tu es sur l'emplacement : recule",
         }
@@ -397,7 +626,7 @@ pub enum ConveyorIssue {
 impl ConveyorIssue {
     pub fn message(self) -> &'static str {
         match self {
-            ConveyorIssue::NoTarget => "vise l'entrée d'un four ou d'un coffre",
+            ConveyorIssue::NoTarget => "vise l'entrée (bloc bleu) d'un autre bâtiment",
             ConveyorIssue::Rule(error) => error.message(),
             ConveyorIssue::ThroughTerrain => "le tapis traverserait le relief",
         }
@@ -408,7 +637,11 @@ impl ConveyorIssue {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConveyorPreview {
     pub from: BuildingId,
+    /// Sortie choisie sur `from` : la libre la plus proche de l'arrivée.
+    pub from_port: u8,
     pub to: Option<BuildingId>,
+    /// Entrée choisie sur `to` : la plus proche du point visé parmi les libres.
+    pub to_port: u8,
     pub start: Vec3,
     pub end: Vec3,
     pub result: Result<(), ConveyorIssue>,
@@ -424,16 +657,24 @@ pub fn preview_conveyor(
     placed: &PlacedBuildings,
     field: &HeightField,
 ) -> Option<ConveyorPreview> {
-    let start = placed.get(from)?.output_world()?;
-    let target_input = to
-        .and_then(|id| placed.get(id))
-        .and_then(PlacedBuilding::input_world);
-    let end = target_input.unwrap_or(aim);
+    let source = placed.get(from)?;
+    let target = to.and_then(|id| Some((id, placed.get(id)?)));
+    let to_port = target.map_or(0, |(id, building)| nearest_input(id, building, aim, sim));
+    let end = target
+        .and_then(|(_, building)| building.input_world(to_port))
+        .unwrap_or(aim);
+    // Sortie libre la plus proche de l'arrivée (le répartiteur en a trois).
+    let from_port = (0..source.kind.output_ports())
+        .filter(|&port| sim.output_port_free(from, port))
+        .filter_map(|port| Some((port, source.output_world(port)?.distance_squared(end))))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(port, _)| port);
+    let start = source.output_world(from_port)?;
     let result = match to {
         None => Err(ConveyorIssue::NoTarget),
         Some(to) => {
             let length = start.distance(end);
-            sim.check_conveyor(from, to, length)
+            sim.check_conveyor(from, from_port, to, to_port, length)
                 .map_err(ConveyorIssue::Rule)
                 .and_then(|()| {
                     if passes_above_terrain(start, end, field) {
@@ -446,11 +687,23 @@ pub fn preview_conveyor(
     };
     Some(ConveyorPreview {
         from,
+        from_port,
         to,
+        to_port,
         start,
         end,
         result,
     })
+}
+
+/// Entrée libre de `building` la plus proche de `aim` (la première s'il n'y en a aucune de
+/// libre : la règle `InputTaken` le signalera).
+fn nearest_input(id: BuildingId, building: &PlacedBuilding, aim: Vec3, sim: &SimWorld) -> u8 {
+    (0..building.kind.input_ports())
+        .filter(|&port| sim.input_free(id, port))
+        .filter_map(|port| Some((port, building.input_world(port)?.distance_squared(aim))))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map_or(0, |(port, _)| port)
 }
 
 /// Le segment reste-t-il au-dessus du sol (à 5 cm près), échantillonné tous les 50 cm ?
@@ -479,29 +732,99 @@ pub struct PlacementContext<'a> {
     pub field: &'a HeightField,
     pub deposits: &'a DepositField,
     pub rocks: &'a RockField,
+    pub plants: &'a Vegetation,
     pub sim: &'a SimWorld,
     pub placed: &'a PlacedBuildings,
     /// Position et rayon du joueur.
     pub player: (Vec3, f32),
 }
 
-/// Évalue la pose d'un bâtiment de type `kind` visé au point `aim` du terrain.
+/// Où se poserait le bâtiment, avant de juger la pose.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Footing {
+    /// Sur le terrain, avec un socle automatique.
+    Ground,
+    /// À plat sur des fondations dont le dessus est à cette hauteur.
+    OnFoundation(f32),
+    /// Fondation empilée sur une autre.
+    Stacked,
+    /// Fondation posée à côté d'une autre, au même niveau.
+    Beside(f32),
+}
+
+/// Centre de la case de fondation (grille mondiale de 4 m) qui contient `v`.
+pub fn foundation_cell(v: f32) -> f32 {
+    (v / FOUNDATION_CELL_M).floor() * FOUNDATION_CELL_M + FOUNDATION_CELL_M / 2.0
+}
+
+/// Dessus d'une fondation posée sur le terrain : au-dessus du point le plus haut de son
+/// emprise, arrondi au demi-mètre (des dalles voisines s'alignent), et hors de l'eau.
+fn ground_slab_top(field: &HeightField, x: f32, z: f32) -> (f32, f32) {
+    let (plateau, bottom, _) = foundation(field, x, z, FOUNDATION_CELL_M / 2.0);
+    let top = (plateau / FOUNDATION_LEVEL_M).ceil() * FOUNDATION_LEVEL_M;
+    (top.max(FOUNDATION_LEVEL_M), bottom)
+}
+
+/// Évalue la pose d'un bâtiment de type `kind` visé au point `aim` (terrain, ou dessus et
+/// côtés d'une fondation).
 pub fn preview(
     kind: BuildingKind,
     aim: Vec3,
     rotation: u8,
     ctx: &PlacementContext,
 ) -> PlacementPreview {
-    let deposit = ctx.deposits.find_at(aim.x, aim.z);
-    let (x, z) = match (kind, deposit) {
-        (BuildingKind::Extractor, Some(d)) => (d.x, d.z),
-        _ => (
-            (aim.x / GRID_M).round() * GRID_M,
-            (aim.z / GRID_M).round() * GRID_M,
-        ),
-    };
     let half = dims(kind).half;
-    let (base_y, foundation_bottom, drop) = foundation(ctx.field, x, z, half);
+    let intake = water_intake(kind);
+    // Fondation visée : celle dont l'emprise contient le point, à sa hauteur.
+    let aimed = ctx.placed.foundation_hit(aim);
+    let deposit = ctx.deposits.find_at(aim.x, aim.z);
+
+    let (x, z, base_y, foundation_bottom, footing) = if kind == BuildingKind::Foundation {
+        match aimed {
+            Some(f) if aim.y >= f.base_y - 0.15 => (
+                f.x,
+                f.z,
+                f.base_y + FOUNDATION_STACK_M,
+                f.base_y,
+                Footing::Stacked,
+            ),
+            Some(f) => {
+                // Côté visé : la case voisine dans cette direction, au même niveau.
+                let (dx, dz) = (aim.x - f.x, aim.z - f.z);
+                let (x, z) = if dx.abs() >= dz.abs() {
+                    (f.x + FOUNDATION_CELL_M * dx.signum(), f.z)
+                } else {
+                    (f.x, f.z + FOUNDATION_CELL_M * dz.signum())
+                };
+                let (_, bottom, _) = foundation(ctx.field, x, z, half);
+                (x, z, f.base_y, bottom, Footing::Beside(f.base_y))
+            }
+            None => {
+                let (x, z) = (foundation_cell(aim.x), foundation_cell(aim.z));
+                let (top, bottom) = ground_slab_top(ctx.field, x, z);
+                (x, z, top, bottom, Footing::Ground)
+            }
+        }
+    } else {
+        let (x, z) = match (kind, deposit) {
+            (BuildingKind::Extractor, Some(d)) if aimed.is_none() => (d.x, d.z),
+            _ => (
+                (aim.x / GRID_M).round() * GRID_M,
+                (aim.z / GRID_M).round() * GRID_M,
+            ),
+        };
+        match aimed {
+            Some(f) => (x, z, f.base_y, f.base_y, Footing::OnFoundation(f.base_y)),
+            None => {
+                let (mut base_y, bottom, _) = foundation(ctx.field, x, z, half);
+                if intake.is_some() {
+                    // Sur pilotis : le plateau reste au-dessus de la mer.
+                    base_y = base_y.max(DECK_ABOVE_SEA_M);
+                }
+                (x, z, base_y, bottom, Footing::Ground)
+            }
+        }
+    };
     let building = PlacedBuilding {
         kind,
         x,
@@ -518,13 +841,47 @@ pub fn preview(
         .all()
         .iter()
         .any(|d| footprint.overlaps_circle(d.x, d.z, d.radius));
-    let result = if ctx.field.height_at(x, z) < 0.0 {
+    let center_ground = ctx.field.height_at(x, z);
+    let (plateau, _, unevenness) = foundation(ctx.field, x, z, half);
+    let intake_dry = intake.is_some_and(|local| {
+        let p = building.to_world(local);
+        ctx.field.height_at(p.x, p.z) >= -INTAKE_MIN_DEPTH_M
+    });
+    let on_slab = matches!(footing, Footing::OnFoundation(_) | Footing::Stacked);
+    let pier = intake.is_some() || kind == BuildingKind::Foundation;
+    // Hauteur du socle (ou des pilotis) sous le plateau.
+    let support = base_y - (foundation_bottom + 0.3);
+    let max_support = if kind == BuildingKind::Foundation {
+        MAX_SLAB_SUPPORT_M
+    } else if intake.is_some() {
+        MAX_PIER_M
+    } else {
+        MAX_FOUNDATION_M
+    };
+    let (min_x, max_x, min_z, max_z) = (x - half, x + half, z - half, z + half);
+    let result = if let Footing::OnFoundation(top) = footing
+        && !ctx.placed.supports(x, z, half, top)
+    {
+        Err(PlacementError::NotSupported)
+    } else if !on_slab && !pier && center_ground < 0.0 {
         Err(PlacementError::Underwater)
-    } else if kind == BuildingKind::Extractor && deposit.is_none() {
+    } else if !on_slab && pier && center_ground < -MAX_PIER_DEPTH_M {
+        Err(PlacementError::TooDeep)
+    } else if intake_dry {
+        Err(PlacementError::NeedsWater)
+    } else if kind == BuildingKind::Extractor && (deposit.is_none() || on_slab) {
         Err(PlacementError::NoDeposit)
-    } else if kind != BuildingKind::Extractor && touches_deposit {
+    } else if kind != BuildingKind::Extractor && !on_slab && touches_deposit {
         Err(PlacementError::OnDeposit)
-    } else if drop > MAX_FOUNDATION_M {
+    } else if matches!(footing, Footing::Beside(top) if plateau > top + 0.01) {
+        Err(PlacementError::TerrainInTheWay)
+    } else if !on_slab
+        && if pier {
+            support > max_support
+        } else {
+            unevenness > MAX_FOUNDATION_M
+        }
+    {
         Err(PlacementError::TooSteep)
     } else if deposit
         .is_some_and(|d| kind == BuildingKind::Extractor && ctx.sim.extractor_on(d.id).is_some())
@@ -532,13 +889,22 @@ pub fn preview(
         Err(PlacementError::DepositOccupied)
     } else if ctx.placed.iter().any(|(_, other)| building.overlaps(other)) {
         Err(PlacementError::BlockedByBuilding)
-    } else if ctx
-        .rocks
-        .live()
-        .any(|r| footprint.overlaps_circle(r.x, r.z, r.radius))
+    } else if !on_slab
+        && ctx
+            .rocks
+            .near(
+                (min_x + max_x) / 2.0,
+                (min_z + max_z) / 2.0,
+                (max_x - min_x).max(max_z - min_z),
+            )
+            .any(|r| footprint.overlaps_circle(r.x, r.z, r.radius))
     {
         Err(PlacementError::BlockedByRock)
-    } else if footprint.overlaps_circle(player_pos.x, player_pos.z, player_radius) {
+    } else if !on_slab && ctx.plants.blocks_rect(min_x, max_x, min_z, max_z) {
+        Err(PlacementError::BlockedByPlant)
+    } else if footprint.overlaps_circle(player_pos.x, player_pos.z, player_radius)
+        && player_pos.y < building.top() + 1.0
+    {
         Err(PlacementError::BlockedByPlayer)
     } else {
         Ok(())
@@ -580,6 +946,8 @@ mod tests {
         field: HeightField,
         rocks: RockField,
         deposits: DepositField,
+        /// Vide sauf dans les tests de végétation : seules les règles testées comptent.
+        plants: Vegetation,
         sim: SimWorld,
         placed: PlacedBuildings,
     }
@@ -593,6 +961,7 @@ mod tests {
             field,
             rocks,
             deposits,
+            plants: Vegetation::default(),
             sim: SimWorld::default(),
             placed: PlacedBuildings::default(),
         }
@@ -610,11 +979,203 @@ mod tests {
             field: &w.field,
             deposits: &w.deposits,
             rocks: &w.rocks,
+            plants: &w.plants,
             sim: &w.sim,
             placed: &w.placed,
             player,
         };
         preview(kind, aim, 0, &ctx)
+    }
+
+    fn try_place_turned(
+        w: &World,
+        kind: BuildingKind,
+        aim: Vec3,
+        rotation: u8,
+    ) -> PlacementPreview {
+        let ctx = PlacementContext {
+            field: &w.field,
+            deposits: &w.deposits,
+            rocks: &w.rocks,
+            plants: &w.plants,
+            sim: &w.sim,
+            placed: &w.placed,
+            player: FAR,
+        };
+        preview(kind, aim, rotation, &ctx)
+    }
+
+    /// Premier point du rivage (sol entre -1,5 et 1,5 m : les côtes sont en pente douce, la
+    /// centrale a souvent les pieds dans l'eau ; eau 3 m plus loin vers +Z, terre 3 m vers
+    /// -Z) où elle se pose.
+    fn shore(w: &World) -> Vec3 {
+        let half = w.field.config().half_size() - 10.0;
+        (0..)
+            .map(|i| (i % 200, i / 200))
+            .take(200 * 200)
+            .map(|(i, j)| (i as f32 * 2.5 - half, j as f32 * 2.5 - half))
+            .filter(|&(x, z)| x < half && z < half)
+            .map(|(x, z)| Vec3::new(x, w.field.height_at(x, z), z))
+            .find(|p| {
+                (-1.5..1.5).contains(&p.y)
+                    && w.field.height_at(p.x, p.z + 3.0) < -0.6
+                    && w.field.height_at(p.x, p.z - 3.0) > 0.0
+                    && {
+                        let t = try_place_turned(w, BuildingKind::CoalGenerator, *p, 0);
+                        t.result.is_ok()
+                    }
+            })
+            .expect("un rivage constructible")
+    }
+
+    #[test]
+    fn coal_generator_pumps_its_water_behind_it() {
+        let w = world();
+        let at = shore(&w);
+        let ok = try_place_turned(&w, BuildingKind::CoalGenerator, at, 0);
+        assert_eq!(ok.result, Ok(()));
+        assert!(ok.building.base_y >= DECK_ABOVE_SEA_M);
+        // Dos à la terre : la prise d'eau est au sec.
+        let turned = try_place_turned(&w, BuildingKind::CoalGenerator, at, 2);
+        assert_eq!(turned.result, Err(PlacementError::NeedsWater));
+        // Loin de l'eau, pareil ; et les autres bâtiments restent interdits dans l'eau.
+        let inland = try_place(&w, BuildingKind::CoalGenerator, spawn_aim(&w), FAR);
+        assert_eq!(inland.result, Err(PlacementError::NeedsWater));
+        let wet = at + Vec3::new(0.0, 0.0, 3.0);
+        let furnace = try_place(&w, BuildingKind::Furnace, wet, FAR);
+        assert_eq!(furnace.result, Err(PlacementError::Underwater));
+    }
+
+    #[test]
+    fn coal_generator_cannot_stand_in_deep_water() {
+        let w = world();
+        let half = w.field.config().half_size() - 10.0;
+        let deep = (0..400)
+            .map(|i| Vec3::new(i as f32 - half, 0.0, -half))
+            .find(|p| w.field.height_at(p.x, p.z) < -6.0)
+            .expect("de l'eau profonde au bord de la carte");
+        let p = try_place(&w, BuildingKind::CoalGenerator, deep, FAR);
+        assert_eq!(p.result, Err(PlacementError::TooDeep));
+    }
+
+    /// Valide un aperçu et l'ajoute au monde.
+    fn put(w: &mut World, p: &PlacementPreview) -> BuildingId {
+        assert_eq!(p.result, Ok(()), "{:?}", p.building);
+        let b = &p.building;
+        let id = w.sim.add_building(b.kind, b.x, b.z).unwrap();
+        w.placed.insert(id, b.clone());
+        id
+    }
+
+    #[test]
+    fn foundations_snap_to_a_4m_grid_and_half_metre_levels() {
+        let w = world();
+        let aim = spawn_aim(&w);
+        let p = try_place(&w, BuildingKind::Foundation, aim, FAR);
+        assert_eq!(p.result, Ok(()));
+        let b = &p.building;
+        assert_eq!(((b.x - 2.0) % 4.0, (b.z - 2.0) % 4.0), (0.0, 0.0));
+        assert!(b.covers(aim.x, aim.z));
+        assert_eq!(b.base_y % FOUNDATION_LEVEL_M, 0.0);
+        for (ox, oz) in [(-2.0, -2.0), (2.0, 2.0), (0.0, 0.0), (2.0, -2.0)] {
+            assert!(w.field.height_at(b.x + ox, b.z + oz) < b.base_y);
+        }
+    }
+
+    #[test]
+    fn aiming_a_side_extends_and_aiming_the_top_stacks() {
+        let mut w = world();
+        let first = try_place(&w, BuildingKind::Foundation, spawn_aim(&w), FAR);
+        put(&mut w, &first);
+        let f = first.building.clone();
+        // Côté +X, un peu sous le dessus : la case voisine, au même niveau.
+        let side = Vec3::new(f.x + 2.0, f.base_y - 0.3, f.z + 0.5);
+        let next = try_place(&w, BuildingKind::Foundation, side, FAR);
+        assert_eq!((next.building.x, next.building.z), (f.x + 4.0, f.z));
+        assert_eq!(next.building.base_y, f.base_y);
+        // Dessus : empilée, un mètre plus haut, posée sur la première.
+        let top = Vec3::new(f.x + 0.5, f.base_y, f.z - 0.5);
+        let stacked = try_place(&w, BuildingKind::Foundation, top, FAR);
+        assert_eq!(stacked.result, Ok(()));
+        assert_eq!((stacked.building.x, stacked.building.z), (f.x, f.z));
+        assert_eq!(stacked.building.base_y, f.base_y + FOUNDATION_STACK_M);
+        assert_eq!(stacked.building.foundation_bottom, f.base_y);
+        // Un four posé au sol juste à côté, qui mordrait sur la dalle : refusé.
+        let (gx, gz) = (f.x + 3.0, f.z);
+        let ground = Vec3::new(gx, w.field.height_at(gx, gz), gz);
+        let furnace = try_place(&w, BuildingKind::Furnace, ground, FAR);
+        assert_eq!(furnace.result, Err(PlacementError::BlockedByBuilding));
+    }
+
+    #[test]
+    fn buildings_sit_flat_on_foundations_and_must_not_overhang() {
+        let mut w = world();
+        let first = try_place(&w, BuildingKind::Foundation, spawn_aim(&w), FAR);
+        let f = first.building.clone();
+        let base = put(&mut w, &first);
+        // Un four (3 × 3 m) au centre d'une dalle de 4 m : posé à plat, sans socle.
+        let on_top = Vec3::new(f.x, f.base_y, f.z);
+        let furnace = try_place(&w, BuildingKind::Furnace, on_top, FAR);
+        assert_eq!(furnace.result, Ok(()));
+        assert_eq!(furnace.building.base_y, f.base_y);
+        assert_eq!(furnace.building.foundation_bottom, f.base_y);
+        // Décalé de 1 m, il déborde de la dalle seule…
+        let edge = Vec3::new(f.x + 1.2, f.base_y, f.z);
+        let overhang = try_place(&w, BuildingKind::Furnace, edge, FAR);
+        assert_eq!(overhang.result, Err(PlacementError::NotSupported));
+        // … mais pas si une dalle voisine au même niveau le porte.
+        let side = Vec3::new(f.x + 2.0, f.base_y - 0.3, f.z);
+        let neighbour = try_place(&w, BuildingKind::Foundation, side, FAR);
+        if neighbour.result.is_ok() {
+            put(&mut w, &neighbour);
+            let spans = try_place(&w, BuildingKind::Furnace, edge, FAR);
+            assert_eq!(spans.result, Ok(()));
+        }
+        // Une fois le four posé, la dalle ne se démonte plus.
+        assert_eq!(w.placed.resting_on(base), 0);
+        put(&mut w, &furnace);
+        assert_eq!(w.placed.resting_on(base), 1);
+    }
+
+    #[test]
+    fn foundations_can_stand_in_shallow_water_but_not_on_deposits() {
+        let w = world();
+        let at = shore(&w);
+        let wet = Vec3::new(at.x, 0.0, at.z + 4.0);
+        let pier = try_place(&w, BuildingKind::Foundation, wet, FAR);
+        if w.field.height_at(pier.building.x, pier.building.z) >= -MAX_PIER_DEPTH_M {
+            assert_ne!(pier.result, Err(PlacementError::Underwater));
+            assert!(pier.building.base_y >= FOUNDATION_LEVEL_M);
+        }
+        let on_deposit = try_place(&w, BuildingKind::Foundation, starter_aim(&w), FAR);
+        assert_eq!(on_deposit.result, Err(PlacementError::OnDeposit));
+    }
+
+    #[test]
+    fn plants_block_buildings_until_harvested() {
+        let mut w = world();
+        w.plants = Vegetation::generate(
+            WorldSeed(42),
+            &w.field,
+            &w.rocks,
+            &w.deposits,
+            &crate::world::vegetation::VegetationConfig::default(),
+        );
+        let tree = w
+            .plants
+            .all()
+            .iter()
+            .find(|p| p.kind() == crate::world::vegetation::PlantKind::Tree)
+            .unwrap()
+            .clone();
+        let aim = Vec3::new(tree.x, tree.base, tree.z);
+        let blocked = try_place(&w, BuildingKind::Storage, aim, FAR);
+        assert_eq!(blocked.result, Err(PlacementError::BlockedByPlant));
+        let b = &blocked.building;
+        let h = b.dims().half;
+        w.plants.clear_rect(b.x - h, b.x + h, b.z - h, b.z + h);
+        let cleared = try_place(&w, BuildingKind::Storage, aim, FAR);
+        assert_ne!(cleared.result, Err(PlacementError::BlockedByPlant));
     }
 
     fn starter_aim(w: &World) -> Vec3 {
@@ -723,25 +1284,102 @@ mod tests {
             foundation_bottom: 1.0,
             rotation: 0,
         };
-        assert_eq!(furnace.output_world(), Some(Vec3::new(10.0, 2.7, -1.5)));
+        assert_eq!(furnace.output_world(0), Some(Vec3::new(10.0, 2.7, -1.5)));
         furnace.rotation = 2; // demi-tour : la sortie passe au sud
-        let out = furnace.output_world().unwrap();
+        let out = furnace.output_world(0).unwrap();
         assert!(out.abs_diff_eq(Vec3::new(10.0, 2.7, 1.5), 1e-5), "{out}");
-        assert_eq!(
-            BuildingKind::Generator.has_output(),
-            output_port(BuildingKind::Generator).is_some()
-        );
+        for kind in BuildingKind::ALL {
+            assert_eq!(
+                output_ports(kind).len(),
+                usize::from(kind.output_ports()),
+                "{kind:?}"
+            );
+        }
     }
 
-    /// Un bâtiment qui a une entrée et une sortie les porte sur des faces opposées.
+    /// Un bâtiment qui a une entrée et une sortie les porte sur des faces opposées :
+    /// entrées à l'arrière (+Z), sortie à l'avant (-Z), sur le bord de l'emprise. Le
+    /// répartiteur et le fusionneur ont en plus des ports sur les côtés.
     #[test]
-    fn input_and_output_are_on_opposite_faces() {
-        for kind in BuildingKind::ALL {
-            if let (Some(i), Some(o)) = (input_port(kind), output_port(kind)) {
-                let (i, o) = (i.with_y(0.0), o.with_y(0.0));
-                assert!(i.normalize().dot(o.normalize()) < -0.99, "{kind:?}");
+    fn inputs_and_output_are_on_opposite_faces() {
+        let on_edge = |p: &Vec3, half: f32| {
+            ((p.x.abs() - half).abs() < 0.01 && p.z.abs() < half)
+                || ((p.z.abs() - half).abs() < 0.01 && p.x.abs() < half)
+        };
+        for kind in [BuildingKind::Splitter, BuildingKind::Merger] {
+            let half = dims(kind).half;
+            for p in input_ports(kind).iter().chain(output_ports(kind)) {
+                assert!(on_edge(p, half), "{kind:?} {p}");
+            }
+            assert!((input_ports(kind)[0].z - half).abs() < 0.01, "arrière");
+            assert!((output_ports(kind)[0].z + half).abs() < 0.01, "avant");
+        }
+        let routers = [BuildingKind::Splitter, BuildingKind::Merger];
+        for kind in BuildingKind::ALL
+            .into_iter()
+            .filter(|k| !routers.contains(k))
+        {
+            let half = dims(kind).half;
+            assert_eq!(
+                input_ports(kind).len(),
+                usize::from(kind.input_ports()),
+                "{kind:?}"
+            );
+            // La centrale à charbon pompe l'eau à l'arrière : son charbon entre par l'avant.
+            let face = if water_intake(kind).is_some() {
+                -half
+            } else {
+                half
+            };
+            for i in input_ports(kind) {
+                assert!((i.z - face).abs() < 0.01 && i.x.abs() < half, "{kind:?}");
+            }
+            if let Some(intake) = water_intake(kind) {
+                assert!(
+                    intake.z > half,
+                    "{kind:?} : la prise d'eau dépasse à l'arrière"
+                );
+            }
+            if let Some(o) = output_ports(kind).first()
+                && kind.has_input()
+            {
+                assert!((o.z + half).abs() < 0.01, "{kind:?}");
             }
         }
+    }
+
+    #[test]
+    fn conveyor_picks_the_free_input_nearest_to_the_aim() {
+        let mut w = world();
+        // Bien au-dessus du relief (150 m au plus) : seul le choix de l'entrée compte ici.
+        let at = |kind, x, z| PlacedBuilding {
+            kind,
+            x,
+            z,
+            base_y: 200.0,
+            foundation_bottom: 199.7,
+            rotation: 0,
+        };
+        let mut add = |kind, x, z| {
+            let id = w.sim.add_building(kind, x, z).unwrap();
+            w.placed.insert(id, at(kind, x, z));
+            id
+        };
+        let chest = add(BuildingKind::Storage, 0.0, 10.0);
+        let other = add(BuildingKind::Storage, 4.0, 10.0);
+        let assembler = add(BuildingKind::Assembler, 0.0, 0.0);
+
+        // Viser le côté droit (+X) de l'arrière choisit l'entrée de droite.
+        let aim = Vec3::new(0.8, 200.6, 1.5);
+        let p = preview_conveyor(chest, Some(assembler), aim, &w.sim, &w.placed, &w.field).unwrap();
+        assert_eq!((p.to_port, p.result), (2, Ok(())));
+        assert!(p.end.abs_diff_eq(aim.with_x(0.9), 1e-5), "{}", p.end);
+        w.sim
+            .add_conveyor(chest, 0, assembler, p.to_port, p.start.distance(p.end))
+            .unwrap();
+        // Entrée de droite prise : la même visée se rabat sur sa voisine, celle du milieu.
+        let p = preview_conveyor(other, Some(assembler), aim, &w.sim, &w.placed, &w.field).unwrap();
+        assert_eq!((p.to_port, p.result), (1, Ok(())));
     }
 
     #[test]

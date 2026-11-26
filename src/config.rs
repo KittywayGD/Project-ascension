@@ -3,13 +3,15 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::world::generation::WorldSeed;
+use crate::world::generation::{ISLAND_SIZE_M, WORLD_SIZES_M, WorldSeed};
 use crate::world::noise::SplitMix64;
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LaunchOptions {
     /// Seed demandée ; `None` = seed aléatoire.
     pub seed: Option<WorldSeed>,
+    /// Côté de la carte d'un nouveau monde : 8192 m, ou 512 m pour des essais rapides.
+    pub size_m: u32,
     /// Construire la scène de démonstration au démarrage.
     pub demo: bool,
     /// Nom du monde lancé en ligne de commande : il obtient un emplacement de sauvegarde
@@ -19,12 +21,29 @@ pub struct LaunchOptions {
     pub load: Option<String>,
     /// Outil de développement : prendre quelques captures fixes puis quitter.
     pub screenshot: Option<PathBuf>,
+    /// Avec `--screenshot` : tenir chaque vue plus longtemps pour mesurer les FPS.
+    pub bench: bool,
     /// Outil de développement : capture de l'écran titre puis fermeture.
     pub title_screenshot: Option<PathBuf>,
 }
 
-pub const USAGE: &str = "Usage : cargo dev -- [--seed <entier>] [--demo] [--name <nom>] \
-[--load <emplacement>] [--screenshot <fichier.png>] [--title-screenshot <fichier.png>]";
+pub const USAGE: &str = "Usage : cargo dev -- [--seed <entier>] [--size <512|8192>] [--demo] \
+[--name <nom>] [--load <emplacement>] [--screenshot <fichier.png> [--bench]] [--title-screenshot <fichier.png>]";
+
+impl Default for LaunchOptions {
+    fn default() -> Self {
+        Self {
+            seed: None,
+            size_m: ISLAND_SIZE_M,
+            demo: false,
+            name: None,
+            load: None,
+            screenshot: None,
+            bench: false,
+            title_screenshot: None,
+        }
+    }
+}
 
 impl LaunchOptions {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Self, String> {
@@ -45,12 +64,21 @@ impl LaunchOptions {
             };
             match flag.as_str() {
                 "--demo" => options.demo = true,
+                "--bench" => options.bench = true,
                 "--seed" => {
                     let value = value("42")?;
                     let parsed = value.parse::<u64>().map_err(|_| {
                         format!("seed invalide : « {value} » (entier positif attendu)")
                     })?;
                     options.seed = Some(WorldSeed(parsed));
+                }
+                "--size" => {
+                    let value = value("512")?;
+                    options.size_m = value
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|size| WORLD_SIZES_M.contains(size))
+                        .ok_or(format!("taille invalide : « {value} » (512 ou 8192)"))?;
                 }
                 "--name" => options.name = Some(value("\"Mon île\"")?),
                 "--load" => options.load = Some(value("mon-ile")?),
@@ -61,8 +89,17 @@ impl LaunchOptions {
                 _ => return Err(format!("option inconnue : {arg}")),
             }
         }
-        if options.load.is_some() && (options.seed.is_some() || options.demo) {
-            return Err("--load reprend un monde existant : pas de --seed ni de --demo".into());
+        if options.load.is_some()
+            && (options.seed.is_some() || options.demo || options.size_m != ISLAND_SIZE_M)
+        {
+            return Err(
+                "--load reprend un monde existant : pas de --seed, de --size ni de --demo".into(),
+            );
+        }
+        if options.bench && options.screenshot.is_none() {
+            return Err(
+                "--bench mesure les vues de --screenshot : ajouter --screenshot vue.png".into(),
+            );
         }
         Ok(options)
     }
@@ -74,6 +111,7 @@ impl LaunchOptions {
             || self.name.is_some()
             || self.load.is_some()
             || self.screenshot.is_some()
+            || self.size_m != ISLAND_SIZE_M
     }
 
     /// La seed demandée, ou une seed aléatoire tirée de l'horloge.
@@ -147,6 +185,21 @@ mod tests {
         );
         assert!(parse(&["--load", "ile", "--demo"]).is_err());
         assert!(!parse(&[]).unwrap().skips_title());
+    }
+
+    #[test]
+    fn size_defaults_to_the_island_and_accepts_the_small_map() {
+        assert_eq!(parse(&[]).unwrap().size_m, ISLAND_SIZE_M);
+        assert_eq!(parse(&["--size", "512"]).unwrap().size_m, 512);
+        assert!(parse(&["--size", "1000"]).is_err());
+        assert!(parse(&["--load", "ile", "--size=512"]).is_err());
+    }
+
+    #[test]
+    fn bench_needs_screenshot() {
+        assert!(parse(&["--bench"]).is_err());
+        let options = parse(&["--screenshot", "vue.png", "--bench"]).unwrap();
+        assert!(options.bench);
     }
 
     #[test]

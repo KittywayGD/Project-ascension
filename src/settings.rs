@@ -7,7 +7,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use bevy::anti_alias::fxaa::Fxaa;
 use bevy::camera::Projection;
+use bevy::light::ShadowFilteringMethod;
 use bevy::light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
@@ -26,6 +28,19 @@ pub enum ShadowQuality {
     High,
 }
 
+/// Anticrénelage de la vue 3D.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Antialiasing {
+    Off,
+    /// Filtre après coup, presque gratuit, un peu flou.
+    Fxaa,
+    /// Multi-échantillonnage ×4 : le plus net, environ 3 ms par image en 1440p sur M4.
+    Msaa4,
+}
+
+/// Résolutions de rendu 3D proposées, en % de la fenêtre (l'interface reste nette).
+pub const RENDER_SCALE_CHOICES: [u32; 4] = [50, 67, 75, 100];
+
 /// Réglages du joueur. Les champs absents d'un ancien fichier prennent la valeur par défaut.
 #[derive(Resource, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -40,6 +55,9 @@ pub struct Settings {
     pub shadows: ShadowQuality,
     /// Halo lumineux des voyants, du four et du soleil.
     pub bloom: bool,
+    pub antialiasing: Antialiasing,
+    /// Résolution de la vue 3D en % de la fenêtre ; en dessous de 100, l'image est agrandie.
+    pub render_scale_pct: u32,
     /// Distance d'affichage des bâtiments, en mètres (la simulation, elle, tourne partout).
     pub view_distance_m: u32,
     /// Taille de l'interface, en %.
@@ -58,6 +76,8 @@ impl Default for Settings {
             vsync: true,
             shadows: ShadowQuality::High,
             bloom: true,
+            antialiasing: Antialiasing::Msaa4,
+            render_scale_pct: 100,
             view_distance_m: 150,
             ui_scale_pct: 100,
             autosave_min: 2,
@@ -85,6 +105,8 @@ pub enum SettingKey {
     Vsync,
     Shadows,
     Bloom,
+    Antialiasing,
+    RenderScale,
     ViewDistance,
     UiScale,
     Autosave,
@@ -108,6 +130,8 @@ impl SettingKey {
                 SettingKey::Vsync,
                 SettingKey::Shadows,
                 SettingKey::Bloom,
+                SettingKey::Antialiasing,
+                SettingKey::RenderScale,
                 SettingKey::ViewDistance,
                 SettingKey::UiScale,
             ],
@@ -124,6 +148,8 @@ impl SettingKey {
             SettingKey::Vsync => "Synchronisation verticale",
             SettingKey::Shadows => "Ombres",
             SettingKey::Bloom => "Halo lumineux",
+            SettingKey::Antialiasing => "Anticrénelage",
+            SettingKey::RenderScale => "Résolution de la vue 3D",
             SettingKey::ViewDistance => "Distance d'affichage des bâtiments",
             SettingKey::UiScale => "Taille de l'interface",
             SettingKey::Autosave => "Sauvegarde automatique",
@@ -145,6 +171,13 @@ impl SettingKey {
             }
             .into(),
             SettingKey::Bloom => on_off(s.bloom),
+            SettingKey::Antialiasing => match s.antialiasing {
+                Antialiasing::Off => "désactivé",
+                Antialiasing::Fxaa => "FXAA (rapide)",
+                Antialiasing::Msaa4 => "MSAA ×4 (net)",
+            }
+            .into(),
+            SettingKey::RenderScale => format!("{} %", s.render_scale_pct),
             SettingKey::ViewDistance => format!("{} m", s.view_distance_m),
             SettingKey::UiScale => format!("{} %", s.ui_scale_pct),
             SettingKey::Autosave => match s.autosave_min {
@@ -182,6 +215,25 @@ impl SettingKey {
                 };
             }
             SettingKey::Bloom => s.bloom = !s.bloom,
+            SettingKey::Antialiasing => {
+                s.antialiasing = match (s.antialiasing, up) {
+                    (Antialiasing::Off, true) | (Antialiasing::Msaa4, false) => Antialiasing::Fxaa,
+                    (Antialiasing::Fxaa | Antialiasing::Msaa4, true) => Antialiasing::Msaa4,
+                    (Antialiasing::Fxaa | Antialiasing::Off, false) => Antialiasing::Off,
+                };
+            }
+            SettingKey::RenderScale => {
+                let index = RENDER_SCALE_CHOICES
+                    .iter()
+                    .position(|&pct| pct >= s.render_scale_pct)
+                    .unwrap_or(RENDER_SCALE_CHOICES.len() - 1);
+                let index = if up {
+                    (index + 1).min(RENDER_SCALE_CHOICES.len() - 1)
+                } else {
+                    index.saturating_sub(1)
+                };
+                s.render_scale_pct = RENDER_SCALE_CHOICES[index];
+            }
             SettingKey::ViewDistance => {
                 s.view_distance_m = clamp_step(s.view_distance_m, 25, 75, 400);
             }
@@ -251,7 +303,8 @@ pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(load_settings())
+        app.add_plugins(crate::render_scale::RenderScalePlugin)
+            .insert_resource(load_settings())
             .init_resource::<OptionsOpen>()
             .add_systems(
                 Update,
@@ -335,10 +388,44 @@ fn apply_shadows(
 /// Champ de vision et halo de la caméra du joueur (elle est recréée à chaque partie).
 fn apply_camera(
     settings: Res<Settings>,
-    mut cameras: Query<(Entity, &mut Projection, Has<Bloom>), With<Player>>,
+    mut cameras: Query<
+        (
+            Entity,
+            &mut Projection,
+            Has<Bloom>,
+            &Msaa,
+            Option<&Fxaa>,
+            Option<&ShadowFilteringMethod>,
+        ),
+        With<Player>,
+    >,
     mut commands: Commands,
 ) {
-    for (entity, mut projection, has_bloom) in &mut cameras {
+    let msaa = match settings.antialiasing {
+        Antialiasing::Msaa4 => Msaa::Sample4,
+        Antialiasing::Off | Antialiasing::Fxaa => Msaa::Off,
+    };
+    let fxaa = settings.antialiasing == Antialiasing::Fxaa;
+    // Ombres basses : filtrage matériel 2×2, plus dur mais moins coûteux par pixel.
+    let filtering = match settings.shadows {
+        ShadowQuality::Low => ShadowFilteringMethod::Hardware2x2,
+        ShadowQuality::Off | ShadowQuality::High => ShadowFilteringMethod::Gaussian,
+    };
+    for (entity, mut projection, has_bloom, current_msaa, current_fxaa, current_filtering) in
+        &mut cameras
+    {
+        if *current_msaa != msaa {
+            commands.entity(entity).insert(msaa);
+        }
+        if current_fxaa.is_some_and(|f| f.enabled) != fxaa {
+            commands.entity(entity).insert(Fxaa {
+                enabled: fxaa,
+                ..default()
+            });
+        }
+        if current_filtering != Some(&filtering) {
+            commands.entity(entity).insert(filtering);
+        }
         let fov = (settings.fov_deg as f32).to_radians();
         if let Projection::Perspective(perspective) = projection.as_ref()
             && (perspective.fov - fov).abs() > 1e-4
@@ -391,6 +478,31 @@ mod tests {
     }
 
     #[test]
+    fn antialiasing_and_render_scale_step_through_choices() {
+        let mut s = Settings::default();
+        assert_eq!(s.antialiasing, Antialiasing::Msaa4);
+        SettingKey::Antialiasing.step(&mut s, -1);
+        assert_eq!(s.antialiasing, Antialiasing::Fxaa);
+        SettingKey::Antialiasing.step(&mut s, -1);
+        SettingKey::Antialiasing.step(&mut s, -1);
+        assert_eq!(s.antialiasing, Antialiasing::Off);
+
+        assert_eq!(s.render_scale_pct, 100);
+        SettingKey::RenderScale.step(&mut s, 1);
+        assert_eq!(s.render_scale_pct, 100);
+        SettingKey::RenderScale.step(&mut s, -1);
+        assert_eq!(SettingKey::RenderScale.value(&s), "75 %");
+        for _ in 0..5 {
+            SettingKey::RenderScale.step(&mut s, -1);
+        }
+        assert_eq!(s.render_scale_pct, 50);
+        // Une valeur hors liste (fichier modifié à la main) retombe sur un choix proposé.
+        s.render_scale_pct = 80;
+        SettingKey::RenderScale.step(&mut s, -1);
+        assert_eq!(s.render_scale_pct, 75);
+    }
+
+    #[test]
     fn toggles_flip_whatever_the_direction() {
         let mut s = Settings::default();
         SettingKey::InvertY.step(&mut s, -1);
@@ -414,6 +526,6 @@ mod tests {
             .iter()
             .map(|(_, keys)| keys.len())
             .sum();
-        assert_eq!(count, 10);
+        assert_eq!(count, 12);
     }
 }

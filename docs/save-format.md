@@ -23,18 +23,20 @@ Texte **RON** lisible, versionné :
 ```text
 (
     version: 1,              // SAVE_VERSION
-    meta: (name, seed, worldgen_version, creative, created_unix, saved_unix, ticks),
+    meta: (name, seed, worldgen_version, world_size_m, biomes, creative, created_unix, saved_unix, ticks),
     player: (position, yaw, pitch, flying, inventory),
     sim: (...),              // SimWorld : bâtiments, convoyeurs, modules, inventaires, recettes, livraisons
     placed: (...),           // bâtiments posés : position, rotation, fondation
     destroyed_rocks: [...],
+    harvested_plants: [...], // plantes récoltées (absent avant la végétation)
 )
 ```
 
-- Le **monde n'est pas stocké** : il est régénéré à partir de la seed. Une sauvegarde d'une autre version du générateur (`WORLDGEN_VERSION`) est refusée, car le relief serait différent.
+- Le **monde n'est pas stocké** : il est régénéré à partir de la seed et de la taille `world_size_m` (8192 pour les nouveaux mondes). Une sauvegarde sans ce champ est une carte de 512 m ; une taille inconnue est refusée au chargement. `biomes` (absent = `false`) dit si l'île a des biomes : les mondes créés avant la v5 n'en ont pas et gardent leur île.
+- Le monde régénéré vient de la seed. Les sauvegardes worldgen v2 à v5 restent compatibles avec v6 : chaque version n'a fait qu'ajouter du contenu (ressources en v3, charbon côtier et végétation en v4, biomes des nouveaux mondes en v5, minerais du catalogue en v6) sans déplacer l'existant. Au chargement d'une ancienne partie, les plantes qui pousseraient sous un bâtiment sont retirées.
 - Les **réseaux électriques** ne sont pas stockés : ils sont recalculés au chargement (`SimWorld::after_load`).
 - La **progression de l'arbre techno** se déduit des livraisons du hub : rien à stocker en plus.
-- Tout est indexé par des **identifiants stables** (`BuildingId`, `RockId`, `DepositId`), jamais par des entités Bevy.
+- Tout est indexé par des **identifiants stables** (`BuildingId`, `RockId`, `DepositId`, `PlantId`), jamais par des entités Bevy.
 
 ## Sûreté
 

@@ -85,11 +85,12 @@ pub fn start_new_game(
     slot: Option<String>,
     name: String,
     seed: WorldSeed,
+    size_m: u32,
     creative: bool,
 ) {
     commands.insert_resource(WorldParams {
         seed,
-        config: WorldGenConfig::default(),
+        config: WorldGenConfig::new_world(size_m),
     });
     commands.insert_resource(GameSession {
         slot,
@@ -111,7 +112,7 @@ pub fn start_loaded_game(commands: &mut Commands, slot: String, save: SaveGame) 
 pub fn insert_loaded_game(world: &mut World, slot: String, save: &SaveGame) {
     world.insert_resource(WorldParams {
         seed: save.meta.seed,
-        config: WorldGenConfig::default(),
+        config: WorldGenConfig::saved(save.meta.world_size_m, save.meta.biomes),
     });
     world.insert_resource(GameSession {
         slot: Some(slot),
