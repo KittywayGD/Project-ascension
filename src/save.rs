@@ -8,8 +8,8 @@ use bevy::prelude::*;
 
 use crate::app::PlayState;
 use crate::building::Buildings;
+use crate::catalog;
 use crate::game::{GameSession, PendingSave, Screen, WorldSetup};
-use crate::inventory::ItemKind;
 use crate::persistence::{
     PlayerSave, SAVE_VERSION, SaveGame, SaveMeta, new_slot_id, now_unix, save_dir, write_slot,
 };
@@ -18,10 +18,6 @@ use crate::settings::Settings;
 use crate::simulation::Simulation;
 use crate::world::generation::WORLDGEN_VERSION;
 use crate::world::{Plants, Rocks, WorldParams};
-
-/// Plaques de fer données au départ d'une partie normale : de quoi poser extracteur,
-/// four, générateur, poteau et hub, puis lancer la production.
-pub const STARTER_IRON_PLATES: u32 = 50;
 
 /// Que faire une fois la partie sauvegardée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,7 +160,9 @@ fn restore_or_start(
 ) {
     let Some(pending) = pending else {
         if !session.creative {
-            inventory.0.add(ItemKind::IronPlate, STARTER_IRON_PLATES);
+            for &(kind, amount) in catalog::game::starting_inventory() {
+                inventory.0.add(kind, amount);
+            }
         }
         return;
     };

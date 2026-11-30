@@ -50,6 +50,21 @@ La scène pose, près du point d'apparition : extracteur sur le gisement de dép
 4. Éloigne-toi à plus de 170 m (**V** pour voler) : l'overlay montre l'affichage déchargé, et la production continue. Reviens : tout réapparaît.
 5. **U** ouvre [l’arbre technologique](screenshots/arbre-technologique.png). Suis les liens du haut vers le bas. Clique sur une recherche pour voir ses prérequis, les quantités livrées et les recettes ou machines débloquées. La molette et les flèches déplacent la vue. **H** affiche toutes les commandes.
 
+### Usine vitrine (pour les vidéos)
+
+Une usine propre qui fabrique **tous les objets fabricables** du jeu, du minerai au processeur quantique (29 objets : tout sauf la biomasse et les minerais du catalogue, encore sans recette) :
+
+```bash
+cargo dev -- --seed 42 --showcase
+```
+
+- Une **plateforme de fondations** d'un seul niveau, posée sur le terrain le plus plat près du point d'apparition. Les machines sont alignées en colonnes et le flux va toujours dans le même sens : en haut la mécanique (fer et cuivre broyés, fils, engrenages, moteurs, circuits), en bas la chimie (acier, plastique, batteries, uranium), à droite la fin de chaîne. Trois hubs reçoivent les briques, les moteurs et les processeurs quantiques, et une centrale de 12 générateurs occupe le coin libre. Des modules équipent la fin de chaîne et les broyeurs.
+- Un seul croisement de tapis, impossible à éviter (le circuit avancé nourrit à la fois le cœur nucléaire, la cellule et le processeur) : il passe **en pont**, sur un relais posé sur deux dalles empilées.
+- Le fer, le cuivre, la pierre et le charbon viennent de gisements proches. L'or, le pétrole et l'uranium n'existent que dans leur biome, toujours à plusieurs centaines de mètres : des **avant-postes** (extracteur, générateur, poteau) les envoient par des lignes de convoyeurs droites, avec un relais au plus tous les 32 m (environ 3,8 km de lignes sur la seed 42). Les premiers objets lointains mettent une dizaine de minutes à arriver : `/speed 100` dans la console.
+- `cargo dev -- --seed 42 --showcase=chests` remplace ces trois lignes par des **coffres pleins** au bord de la plateforme (1 800 unités chacun, plusieurs heures d'autonomie). La production démarre tout de suite.
+
+On apparaît en vol, face à l'usine. Le placement passe par les mêmes règles que le joueur. Les rochers sous la plateforme et les plantes sous les bâtiments et les tapis sont retirés. Ça marche aussi sur d'autres seeds (site, gisements et lignes sont cherchés automatiquement), mais le plan a été vérifié sur la 42. Le test `cargo test --release showcase -- --ignored` construit les deux variantes et vérifie que les 29 objets passent sur les tapis.
+
 Build optimisée à partager : `cargo build --release`, puis `./target/release/project-ascension --demo`. Le binaire se suffit à lui-même : police, catalogues et modèles 3D y sont embarqués.
 Limites connues : [`docs/known-issues.md`](docs/known-issues.md).
 
@@ -62,6 +77,7 @@ Limites connues : [`docs/known-issues.md`](docs/known-issues.md).
 | `cargo dev -- --seed 42 --name "Mon île"` | Idem, dans un monde nommé qui se sauvegarde |
 | `cargo dev -- --load mon-ile` | Reprend directement un monde sauvegardé |
 | `cargo dev -- --demo` | Lance le jeu avec la scène de démonstration (créatif) |
+| `cargo dev -- --seed 42 --showcase` | Usine vitrine qui fabrique tous les objets ; `--showcase=chests` pour des coffres au lieu des lignes longue distance |
 | `cargo dev -- --seed 42 --demo --screenshot screenshots/vue.png` | Prend les vues fixes (usine, détail, paysage, carte, menus, puis chaque biome au sol et en l'air) puis quitte (voir [`docs/visual-style.md`](docs/visual-style.md)) |
 | `cargo run --release -- --seed 42 --demo --screenshot shots/v.png --bench` | Mêmes vues, tenues 4 fois plus longtemps : FPS moyen et pire frame de chaque vue dans les logs (voir [`docs/known-issues.md`](docs/known-issues.md)) |
 | `cargo dev -- --title-screenshot screenshots/titre.png` | Capture l'écran titre puis quitte |
@@ -111,12 +127,32 @@ Les touches sont **physiques** : sur un clavier AZERTY, W/A/S/D correspondent au
 - Gisements infinis, débits entiers, placement : voir [`docs/simulation.md`](docs/simulation.md).
 - Couleurs par famille de bâtiment et signaux réservés : voir [`docs/visual-style.md`](docs/visual-style.md).
 
+## Catalogue
+
+Les objets, recettes, bâtiments, recherches, chapitres et routes sont décrits dans [`assets/data/recipes.json`](../assets/data/recipes.json) et [`assets/data/technologies.json`](../assets/data/technologies.json). Le jeu les charge **au lancement**, avant l'écran titre :
+
+- Lancé par `cargo`, il lit les fichiers du projet : une quantité ou une durée modifiée prend effet au prochain lancement, sans recompiler. Un binaire copié ailleurs lit `assets/data/` à côté de lui s'il existe, sinon la copie embarquée.
+- Un catalogue invalide **empêche le lancement** et la liste des problèmes s'affiche dans le terminal, avec le fichier et l'identifiant en cause (`recipes.json · recette Wire : objet « CopperPlat » inconnu`). Les clés inconnues sont refusées avec leur ligne.
+- Contrôles : références entre fichiers, doublons, quantités et durées non nulles, prises des machines (tapis, conduites, gabarit), objets fabricables, cycle de prérequis, chaque plan accordé par une seule recherche et chaque recette ou bâtiment par au moins une, ouverture des chapitres par la route du chapitre précédent, équipements et rendements des routes recalculés, étapes du Stargate.
+- `cargo test catalog` vérifie les fichiers livrés.
+
+Ce que le jeu en tire (`src/catalog/game.rs`) :
+
+- **Recettes** des machines (ingrédients, produit, durée) et du four, **coûts** de construction, **puissances** des machines et des générateurs, combustible, débit de l'extracteur, **kit de départ**.
+- **Arbre de recherche** complet (U) : 49 recherches en 5 chapitres, parents, livraisons au hub, plans accordés. Les plans que le code ne sait pas encore faire (nouveaux ateliers, routes, plateforme, Stargate) sont marqués « à venir » ; les recherches qui demandent un objet pas encore en jeu ou un retour de fusée restent verrouillées.
+- Les identifiants Rust (`ItemKind`, `CraftRecipe`, `BuildingKind`) restent ceux des sauvegardes. Au lancement, le jeu vérifie que chacun existe dans le catalogue, sous le même nom.
+
+Restent en Rust : le générateur créatif, le prix du convoyeur au mètre, les modules (coûts, effets), l'énergie des combustibles, les noms accordés des objets (pluriels, genre, abréviations).
+
 ## Organisation
 
 ```text
 src/
-├── main.rs          # assemblage de l'application
-├── config.rs        # options de lancement (--seed, --demo, --name, --load, --screenshot, --bench)
+├── main.rs          # assemblage de l'application ; charge le catalogue avant tout monde
+├── catalog/         # catalogues JSON : lecture stricte, résolution des identifiants, contrôles (Rust pur)
+├── config.rs        # options de lancement (--seed, --demo, --showcase, --name, --load, --screenshot, --bench)
+├── scene.rs         # scène de démonstration (--demo)
+├── showcase.rs      # usine vitrine (--showcase) : site, plateforme, plan, poteaux, lignes
 ├── game.rs          # écrans (titre / en jeu), session, mise en place et nettoyage d'un monde
 ├── app.rs           # état d'une partie : en jeu / menu / pause, souris, fermeture
 ├── persistence.rs   # format de sauvegarde RON versionné, écriture atomique (Rust pur)
@@ -133,6 +169,7 @@ src/
 ├── simulation/      # SimWorld à pas fixe : machines, modules, convoyeurs, réseau, tech.rs : recherches et coûts (Rust pur)
 └── debug/           # overlay F3, bandeau de pause, captures (F12, --screenshot)
 
+assets/data/         # recipes.json et technologies.json, lus au lancement (voir « Catalogue »)
 assets/fonts/        # Fira Sans (licence OFL), police de l'interface embarquée dans le binaire
 assets/models/       # modèles Blender exportés (.glb), embarqués dans le binaire
 ```

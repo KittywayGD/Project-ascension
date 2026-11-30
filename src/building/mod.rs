@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
 use crate::app::PlayState;
+use crate::catalog;
 use crate::game::GameSession;
 use crate::game::{Screen, WorldSetup, reset};
 use crate::interaction::{Aim, Target, update_target};
@@ -27,15 +28,12 @@ use crate::player::{PLAYER_RADIUS, Player};
 use crate::settings::Settings;
 use crate::simulation::Simulation;
 use crate::simulation::energy::{GENERATOR_POWER_W, POLE_RANGE_M};
-use crate::simulation::generators::{BIOMASS_BURNER_POWER_W, COAL_GENERATOR_POWER_W};
+use crate::simulation::generators::GeneratorKind;
 use crate::simulation::logistics::{
     CONVEYOR_MAX_LENGTH_M, CONVEYOR_SPEED_MPS, conveyor_max_rate_per_min,
 };
 use crate::simulation::modules::ModuleKind;
-use crate::simulation::production::{
-    ASSEMBLER_POWER_W, CRUSHER_POWER_W, EXTRACTOR_POWER_W, FURNACE_POWER_W, MILL_POWER_W,
-    MachineState, extractor_rate_per_min,
-};
+use crate::simulation::production::{CrafterKind, MachineState, extractor_rate_per_min};
 use crate::simulation::sim_world::{BuildingId, BuildingKind, Machine, STORAGE_SLOTS, SimWorld};
 use crate::simulation::tech::{
     self, Cost, Unlock, building_cost, conveyor_cost, describe, is_unlocked, module_cost,
@@ -161,23 +159,23 @@ impl BuildTool {
         if tech::creative_only(unlock) {
             return Some("réservé au mode créatif".to_string());
         }
-        let Some(technology) = technology_for_unlock(unlock) else {
+        let Some(id) = technology_for_unlock(unlock) else {
             return Some("verrouillé : technologie inconnue".to_string());
         };
+        let technology = tech::technology(id);
         let deliveries = sim.world.deliveries();
-        let needs: Vec<String> = technology
-            .requires
-            .iter()
-            .filter_map(|&(kind, amount)| {
-                let missing = amount.saturating_sub(deliveries.total(kind));
-                (missing > 0).then(|| kind.quantity(missing.min(u64::from(u32::MAX)) as u32))
+        let needs: Vec<String> = tech::requirements(id)
+            .into_iter()
+            .filter_map(|r| {
+                let missing = r.amount.saturating_sub(r.delivered(deliveries));
+                (missing > 0).then(|| r.quantity(missing))
             })
             .collect();
         let parents: Vec<&str> = technology
             .parents
             .iter()
-            .filter(|&&id| !tech::is_researched(id, deliveries, creative))
-            .map(|&id| tech::technology(id).name)
+            .filter(|&&p| !tech::is_researched(p, deliveries, creative))
+            .map(|&p| tech::technology(p).name.as_str())
             .collect();
         let mut reasons = Vec::new();
         if !parents.is_empty() {
@@ -206,30 +204,39 @@ impl BuildTool {
         match self {
             BuildTool::Building(BuildingKind::Extractor) => format!(
                 "{} kW · 15 à 60 /min selon la pureté",
-                EXTRACTOR_POWER_W / 1000
+                catalog::game::active_power_w(BuildingKind::Extractor) / 1000
             ),
             BuildTool::Building(BuildingKind::Generator) => {
                 format!("+{} kW · sans combustible", GENERATOR_POWER_W / 1000)
             }
             BuildTool::Building(BuildingKind::BiomassBurner) => format!(
                 "+{} kW · 1 biomasse / 20 s à fond",
-                BIOMASS_BURNER_POWER_W / 1000
+                GeneratorKind::Biomass.power_w() / 1000
             ),
             BuildTool::Building(BuildingKind::CoalGenerator) => format!(
                 "+{} kW · 1 charbon / 20 s à fond · eau",
-                COAL_GENERATOR_POWER_W / 1000
+                GeneratorKind::Coal.power_w() / 1000
             ),
             BuildTool::Building(BuildingKind::Furnace) => {
-                format!("{} kW · 1 plaque / 2 s (1 s broyé)", FURNACE_POWER_W / 1000)
+                format!(
+                    "{} kW · 1 plaque / 2 s (1 s broyé)",
+                    catalog::game::active_power_w(BuildingKind::Furnace) / 1000
+                )
             }
             BuildTool::Building(BuildingKind::Assembler) => {
-                format!("{} kW · 3 entrées", ASSEMBLER_POWER_W / 1000)
+                format!("{} kW · 3 entrées", CrafterKind::Assembler.power_w() / 1000)
             }
             BuildTool::Building(BuildingKind::Crusher) => {
-                format!("{} kW · 1 minerai → 2 broyés", CRUSHER_POWER_W / 1000)
+                format!(
+                    "{} kW · 1 minerai → 2 broyés",
+                    CrafterKind::Crusher.power_w() / 1000
+                )
             }
             BuildTool::Building(BuildingKind::Mill) => {
-                format!("{} kW · 1 plaque → 2 fils ou tiges", MILL_POWER_W / 1000)
+                format!(
+                    "{} kW · 1 plaque → 2 fils ou tiges",
+                    CrafterKind::Mill.power_w() / 1000
+                )
             }
             BuildTool::Building(BuildingKind::Storage) => format!("{STORAGE_SLOTS} cases"),
             BuildTool::Building(BuildingKind::Foundation) => {
@@ -350,6 +357,16 @@ impl BuildMode {
 /// La scène de démonstration est-elle demandée au lancement (`--demo`) ?
 #[derive(Resource, Debug, Default)]
 pub struct DemoRequested(pub bool);
+
+/// L'usine vitrine est-elle demandée au lancement (`--showcase`), et avec quel
+/// approvisionnement ?
+#[derive(Resource, Debug, Default)]
+pub struct ShowcaseRequested(pub Option<crate::showcase::Supply>);
+
+/// Point de vue sur l'usine vitrine construite : (œil, centre visé). Le joueur y apparaît
+/// en vol, et les captures `--screenshot` visent le centre.
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct ShowcaseView(pub Option<(Vec3, Vec3)>);
 
 /// Bâtiments posés (données de jeu) et leurs entités d'affichage.
 #[derive(Resource, Debug, Default)]
@@ -562,12 +579,15 @@ impl Plugin for BuildingPlugin {
             .init_resource::<StreamStats>()
             .init_resource::<BuildFeedback>()
             .init_resource::<DemoRequested>()
+            .init_resource::<ShowcaseRequested>()
+            .init_resource::<ShowcaseView>()
             .add_systems(Startup, setup_assets)
             .add_observer(attach_model_animation)
             .add_systems(
                 OnEnter(Screen::InGame),
-                build_demo_scene.in_set(WorldSetup::Restore),
+                (build_demo_scene, build_showcase_scene).in_set(WorldSetup::Restore),
             )
+            .add_systems(OnExit(Screen::InGame), reset::<ShowcaseView>)
             .add_systems(
                 OnEnter(Screen::InGame),
                 (spawn_ghosts, spawn_hud).in_set(WorldSetup::Spawn),
@@ -2734,6 +2754,42 @@ fn build_demo_scene(
             );
         }
         Err(error) => warn!("Scène de démo impossible : {error}"),
+    }
+}
+
+/// Construit l'usine vitrine au lancement si `--showcase` est passé.
+#[allow(clippy::too_many_arguments)]
+fn build_showcase_scene(
+    mut request: ResMut<ShowcaseRequested>,
+    terrain: Res<Terrain>,
+    deposits: Res<Deposits>,
+    mut rocks: ResMut<Rocks>,
+    mut plants: ResMut<Plants>,
+    mut sim: ResMut<Simulation>,
+    mut buildings: ResMut<Buildings>,
+    mut view: ResMut<ShowcaseView>,
+) {
+    // Une seule fois : un monde créé ensuite depuis l'écran titre reste vide.
+    let Some(supply) = request.0.take() else {
+        return;
+    };
+    match crate::showcase::build_showcase(
+        &terrain.0,
+        &deposits.0,
+        &mut rocks.0,
+        &mut sim.world,
+        &mut buildings.0,
+        supply,
+    ) {
+        Ok(showcase) => {
+            let cleared = crate::showcase::clear_plants(&sim.world, &buildings.0, &mut plants.0);
+            view.0 = Some((showcase.eye, showcase.center));
+            info!(
+                "Usine vitrine construite : {} bâtiments, {} convoyeurs dont {} relais, {:.0} m de lignes ({cleared} plantes dégagées)",
+                showcase.buildings, showcase.conveyors, showcase.relays, showcase.line_m
+            );
+        }
+        Err(error) => warn!("Usine vitrine impossible : {error}"),
     }
 }
 

@@ -5,6 +5,7 @@
 
 mod app;
 mod building;
+mod catalog;
 mod collision;
 mod config;
 mod debug;
@@ -17,6 +18,7 @@ mod render_scale;
 mod save;
 mod scene;
 mod settings;
+mod showcase;
 mod simulation;
 mod ui;
 mod world;
@@ -37,8 +39,23 @@ fn main() -> AppExit {
         }
     };
 
+    // Le catalogue doit être valide avant de créer ou de restaurer un monde.
+    let catalog = match catalog::Catalog::load() {
+        Ok(catalog) => catalog,
+        Err(error) => {
+            eprintln!("Erreur : catalogue de jeu invalide, {error}");
+            return AppExit::error();
+        }
+    };
+
+    if catalog::install(catalog).is_err() {
+        eprintln!("Erreur : catalogue déjà installé");
+        return AppExit::error();
+    }
+
     let mut app = App::new();
     app.insert_resource(building::DemoRequested(options.demo))
+        .insert_resource(building::ShowcaseRequested(options.showcase))
         .insert_resource(debug::capture::CaptureRequest(options.screenshot.clone()))
         .insert_resource(debug::capture::CaptureBench(options.bench))
         .insert_resource(debug::capture::TitleCaptureRequest(
@@ -61,6 +78,7 @@ fn main() -> AppExit {
                 }),
         )
         .add_plugins((
+            catalog::CatalogPlugin,
             game::GamePlugin,
             app::AppStatePlugin,
             world::WorldPlugin,
@@ -95,6 +113,8 @@ fn main() -> AppExit {
         let name = options.name.clone().unwrap_or_else(|| {
             if options.demo {
                 "Démo".to_string()
+            } else if options.showcase.is_some() {
+                "Usine vitrine".to_string()
             } else {
                 format!("Seed {}", seed.0)
             }
@@ -111,7 +131,7 @@ fn main() -> AppExit {
         .insert_resource(game::GameSession {
             slot,
             name,
-            creative: options.demo,
+            creative: options.demo || options.showcase.is_some(),
             created_unix: persistence::now_unix(),
         });
     }

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::showcase::Supply;
 use crate::world::generation::{ISLAND_SIZE_M, WORLD_SIZES_M, WorldSeed};
 use crate::world::noise::SplitMix64;
 
@@ -14,6 +15,9 @@ pub struct LaunchOptions {
     pub size_m: u32,
     /// Construire la scène de démonstration au démarrage.
     pub demo: bool,
+    /// Construire l'usine vitrine (tous les objets) au démarrage : `--showcase` (lignes
+    /// jusqu'aux gisements lointains) ou `--showcase=chests` (coffres pleins).
+    pub showcase: Option<Supply>,
     /// Nom du monde lancé en ligne de commande : il obtient un emplacement de sauvegarde
     /// (sauvegarde automatique et en quittant). Sans nom, la partie n'est pas sauvegardée.
     pub name: Option<String>,
@@ -28,6 +32,7 @@ pub struct LaunchOptions {
 }
 
 pub const USAGE: &str = "Usage : cargo dev -- [--seed <entier>] [--size <512|8192>] [--demo] \
+[--showcase[=chests]] \
 [--name <nom>] [--load <emplacement>] [--screenshot <fichier.png> [--bench]] [--title-screenshot <fichier.png>]";
 
 impl Default for LaunchOptions {
@@ -36,6 +41,7 @@ impl Default for LaunchOptions {
             seed: None,
             size_m: ISLAND_SIZE_M,
             demo: false,
+            showcase: None,
             name: None,
             load: None,
             screenshot: None,
@@ -64,6 +70,17 @@ impl LaunchOptions {
             };
             match flag.as_str() {
                 "--demo" => options.demo = true,
+                "--showcase" => {
+                    options.showcase = Some(match inline.as_deref() {
+                        None | Some("lines") => Supply::Lines,
+                        Some("chests") => Supply::Chests,
+                        Some(other) => {
+                            return Err(format!(
+                                "--showcase : « {other} » inconnu (lines ou chests)"
+                            ));
+                        }
+                    });
+                }
                 "--bench" => options.bench = true,
                 "--seed" => {
                     let value = value("42")?;
@@ -90,10 +107,19 @@ impl LaunchOptions {
             }
         }
         if options.load.is_some()
-            && (options.seed.is_some() || options.demo || options.size_m != ISLAND_SIZE_M)
+            && (options.seed.is_some()
+                || options.demo
+                || options.showcase.is_some()
+                || options.size_m != ISLAND_SIZE_M)
         {
             return Err(
-                "--load reprend un monde existant : pas de --seed, de --size ni de --demo".into(),
+                "--load reprend un monde existant : pas de --seed, de --size, de --demo ni de --showcase"
+                    .into(),
+            );
+        }
+        if options.demo && options.showcase.is_some() {
+            return Err(
+                "--demo et --showcase construisent deux usines : choisir l'une des deux".into(),
             );
         }
         if options.bench && options.screenshot.is_none() {
@@ -108,6 +134,7 @@ impl LaunchOptions {
     pub fn skips_title(&self) -> bool {
         self.seed.is_some()
             || self.demo
+            || self.showcase.is_some()
             || self.name.is_some()
             || self.load.is_some()
             || self.screenshot.is_some()
@@ -200,6 +227,22 @@ mod tests {
         assert!(parse(&["--bench"]).is_err());
         let options = parse(&["--screenshot", "vue.png", "--bench"]).unwrap();
         assert!(options.bench);
+    }
+
+    #[test]
+    fn showcase_chooses_its_supply() {
+        assert_eq!(
+            parse(&["--showcase"]).unwrap().showcase,
+            Some(Supply::Lines)
+        );
+        assert_eq!(
+            parse(&["--showcase=chests"]).unwrap().showcase,
+            Some(Supply::Chests)
+        );
+        assert!(parse(&["--showcase"]).unwrap().skips_title());
+        assert!(parse(&["--showcase=plop"]).is_err());
+        assert!(parse(&["--showcase", "--demo"]).is_err());
+        assert!(parse(&["--load", "ile", "--showcase"]).is_err());
     }
 
     #[test]

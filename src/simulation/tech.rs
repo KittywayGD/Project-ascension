@@ -1,6 +1,8 @@
-//! Arbre technologique à branches et coûts de construction, en Rust pur.
+//! Arbre technologique et coûts de construction, en Rust pur.
 //!
-//! Les recherches se valident en livrant des objets aux hubs. Les quantités sont cumulées
+//! L'arbre vient de `technologies.json` (voir `crate::catalog`) : chapitres, parents,
+//! livraisons et plans accordés. Les plans que le code ne sait pas encore construire sont
+//! affichés « à venir ». Les recherches se valident en livrant des objets aux hubs. Les quantités sont cumulées
 //! depuis le début de la partie et les prérequis viennent des livraisons déjà sauvegardées.
 //! La progression ne porte donc pas d'état séparé à sauvegarder.
 //!
@@ -8,14 +10,18 @@
 //! l'inventaire du joueur, et le démontage les **rembourse** intégralement.
 //! En mode créatif, tout est débloqué et gratuit.
 
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use super::hub::Deliveries;
 use super::modules::ModuleKind;
 use super::production::CraftRecipe;
 use super::sim_world::BuildingKind;
+use crate::catalog;
 use crate::inventory::{Inventory, ItemKind};
 
-/// Ce qu'une recherche rend disponible.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Ce qu'une recherche rend disponible, parmi ce que le jeu sait déjà faire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Unlock {
     Building(BuildingKind),
     Conveyor,
@@ -23,251 +29,11 @@ pub enum Unlock {
     Recipe(CraftRecipe),
 }
 
-impl Unlock {
-    pub fn name(self) -> &'static str {
-        match self {
-            Unlock::Building(kind) => kind.name(),
-            Unlock::Conveyor => "Convoyeur",
-            Unlock::Module(kind) => kind.name(),
-            Unlock::Recipe(recipe) => recipe.name(),
-        }
-    }
-}
+/// Identifiant d'une recherche : son index dans le catalogue (`technologies.json`).
+pub type TechId = catalog::TechIx;
 
-/// Identifiant d'une technologie de l'arbre industriel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum TechId {
-    Foundation,
-    Logistics,
-    CopperWorks,
-    Stoneworks,
-    Assembly,
-    Mechanical,
-    Crushing,
-    CoalPower,
-    Electronics,
-    CarbonChemistry,
-    Steelworks,
-    GoldMetallurgy,
-    AdvancedElectronics,
-    OilProspecting,
-    PolymerChemistry,
-    EnergyStorage,
-    UraniumEnrichment,
-    NuclearEngineering,
-    FusionEngineering,
-    QuantumComputing,
-}
-
-/// Un nœud de recherche : les livraisons sont cumulées et les parents doivent être
-/// terminés avant que les ressources du nœud comptent.
-#[derive(Debug, Clone, Copy)]
-pub struct Technology {
-    pub id: TechId,
-    pub name: &'static str,
-    pub branch: &'static str,
-    pub requires: &'static [(ItemKind, u64)],
-    pub parents: &'static [TechId],
-    pub unlocks: &'static [Unlock],
-}
-
-pub static TECHNOLOGIES: [Technology; 20] = [
-    Technology {
-        id: TechId::Foundation,
-        name: "Fondations industrielles",
-        branch: "Départ",
-        requires: &[],
-        parents: &[],
-        unlocks: &[
-            Unlock::Building(BuildingKind::Extractor),
-            Unlock::Building(BuildingKind::BiomassBurner),
-            Unlock::Building(BuildingKind::Pole),
-            Unlock::Building(BuildingKind::Furnace),
-            Unlock::Building(BuildingKind::Storage),
-            Unlock::Building(BuildingKind::Hub),
-        ],
-    },
-    Technology {
-        id: TechId::Logistics,
-        name: "Logistique mécanisée",
-        branch: "Logistique",
-        requires: &[(ItemKind::IronPlate, 50)],
-        parents: &[TechId::Foundation],
-        unlocks: &[
-            Unlock::Conveyor,
-            Unlock::Building(BuildingKind::Splitter),
-            Unlock::Building(BuildingKind::Merger),
-        ],
-    },
-    Technology {
-        id: TechId::CopperWorks,
-        name: "Laminage et tréfilage",
-        branch: "Électricité",
-        requires: &[(ItemKind::CopperPlate, 40)],
-        parents: &[TechId::Foundation],
-        unlocks: &[
-            Unlock::Building(BuildingKind::Mill),
-            Unlock::Recipe(CraftRecipe::Wire),
-            Unlock::Recipe(CraftRecipe::IronRod),
-        ],
-    },
-    Technology {
-        id: TechId::Assembly,
-        name: "Assemblage industriel",
-        branch: "Mécanique",
-        requires: &[
-            (ItemKind::IronPlate, 100),
-            (ItemKind::IronRod, 50),
-            (ItemKind::CopperWire, 100),
-        ],
-        parents: &[TechId::Logistics, TechId::CopperWorks],
-        unlocks: &[
-            Unlock::Building(BuildingKind::Assembler),
-            Unlock::Recipe(CraftRecipe::Gear),
-        ],
-    },
-    Technology {
-        id: TechId::Mechanical,
-        name: "Composants mécaniques",
-        branch: "Mécanique",
-        requires: &[(ItemKind::IronGear, 40), (ItemKind::IronRod, 40)],
-        parents: &[TechId::Assembly],
-        unlocks: &[
-            Unlock::Recipe(CraftRecipe::Motor),
-            Unlock::Module(ModuleKind::Speed),
-        ],
-    },
-    Technology {
-        id: TechId::CoalPower,
-        name: "Centrale à charbon",
-        branch: "Énergie",
-        requires: &[(ItemKind::Coal, 50), (ItemKind::CopperWire, 50)],
-        parents: &[TechId::Logistics, TechId::CopperWorks],
-        unlocks: &[Unlock::Building(BuildingKind::CoalGenerator)],
-    },
-    Technology {
-        id: TechId::Crushing,
-        name: "Broyage du minerai",
-        branch: "Métallurgie",
-        requires: &[(ItemKind::ElectricMotor, 10), (ItemKind::IronGear, 40)],
-        parents: &[TechId::Mechanical],
-        unlocks: &[
-            Unlock::Building(BuildingKind::Crusher),
-            Unlock::Recipe(CraftRecipe::CrushIron),
-            Unlock::Recipe(CraftRecipe::CrushCopper),
-        ],
-    },
-    Technology {
-        id: TechId::Electronics,
-        name: "Électronique de base",
-        branch: "Électricité",
-        requires: &[(ItemKind::CopperWire, 50), (ItemKind::IronPlate, 100)],
-        parents: &[TechId::Assembly],
-        unlocks: &[Unlock::Recipe(CraftRecipe::Circuit)],
-    },
-    Technology {
-        id: TechId::Stoneworks,
-        name: "Taille de la pierre",
-        branch: "Matériaux",
-        requires: &[(ItemKind::Stone, 100), (ItemKind::IronPlate, 80)],
-        parents: &[TechId::Foundation],
-        unlocks: &[
-            Unlock::Building(BuildingKind::Foundation),
-            Unlock::Recipe(CraftRecipe::StoneBrick),
-        ],
-    },
-    Technology {
-        id: TechId::CarbonChemistry,
-        name: "Chimie du carbone",
-        branch: "Chimie",
-        requires: &[(ItemKind::Coal, 60), (ItemKind::StoneBrick, 30)],
-        parents: &[TechId::Assembly, TechId::Stoneworks],
-        unlocks: &[Unlock::Recipe(CraftRecipe::Carbon)],
-    },
-    Technology {
-        id: TechId::Steelworks,
-        name: "Sidérurgie",
-        branch: "Métallurgie",
-        requires: &[(ItemKind::Carbon, 80), (ItemKind::IronPlate, 300)],
-        parents: &[TechId::Mechanical, TechId::CarbonChemistry],
-        unlocks: &[Unlock::Recipe(CraftRecipe::SteelPlate)],
-    },
-    Technology {
-        id: TechId::GoldMetallurgy,
-        name: "Métallurgie de l'or",
-        branch: "Métallurgie",
-        requires: &[(ItemKind::GoldPlate, 50), (ItemKind::CopperPlate, 100)],
-        parents: &[TechId::Assembly, TechId::CopperWorks],
-        unlocks: &[Unlock::Recipe(CraftRecipe::AdvancedCircuit)],
-    },
-    Technology {
-        id: TechId::AdvancedElectronics,
-        name: "Électronique avancée",
-        branch: "Électricité",
-        requires: &[(ItemKind::AdvancedCircuit, 50), (ItemKind::Circuit, 100)],
-        parents: &[TechId::GoldMetallurgy, TechId::Electronics],
-        unlocks: &[Unlock::Module(ModuleKind::Efficiency)],
-    },
-    Technology {
-        id: TechId::OilProspecting,
-        name: "Prospection pétrolière",
-        branch: "Pétrochimie",
-        requires: &[(ItemKind::CrudeOil, 80), (ItemKind::SteelPlate, 50)],
-        parents: &[TechId::Steelworks, TechId::AdvancedElectronics],
-        unlocks: &[Unlock::Recipe(CraftRecipe::Plastic)],
-    },
-    Technology {
-        id: TechId::PolymerChemistry,
-        name: "Polymères industriels",
-        branch: "Pétrochimie",
-        requires: &[(ItemKind::Plastic, 50), (ItemKind::Carbon, 100)],
-        parents: &[TechId::OilProspecting, TechId::CarbonChemistry],
-        unlocks: &[Unlock::Recipe(CraftRecipe::Battery)],
-    },
-    Technology {
-        id: TechId::EnergyStorage,
-        name: "Stockage électrochimique",
-        branch: "Électricité",
-        requires: &[(ItemKind::Battery, 40), (ItemKind::AdvancedCircuit, 30)],
-        parents: &[TechId::PolymerChemistry, TechId::AdvancedElectronics],
-        unlocks: &[Unlock::Recipe(CraftRecipe::PowerCell)],
-    },
-    Technology {
-        id: TechId::UraniumEnrichment,
-        name: "Enrichissement de l'uranium",
-        branch: "Nucléaire",
-        requires: &[
-            (ItemKind::UraniumPlate, 80),
-            (ItemKind::AdvancedCircuit, 50),
-        ],
-        parents: &[TechId::Steelworks, TechId::AdvancedElectronics],
-        unlocks: &[Unlock::Recipe(CraftRecipe::UraniumFuelRod)],
-    },
-    Technology {
-        id: TechId::NuclearEngineering,
-        name: "Ingénierie nucléaire",
-        branch: "Nucléaire",
-        requires: &[(ItemKind::UraniumFuelRod, 25), (ItemKind::SteelPlate, 200)],
-        parents: &[TechId::UraniumEnrichment],
-        unlocks: &[Unlock::Recipe(CraftRecipe::NuclearCore)],
-    },
-    Technology {
-        id: TechId::FusionEngineering,
-        name: "Ingénierie de fusion",
-        branch: "Nucléaire",
-        requires: &[(ItemKind::NuclearCore, 10), (ItemKind::PowerCell, 30)],
-        parents: &[TechId::NuclearEngineering, TechId::EnergyStorage],
-        unlocks: &[Unlock::Recipe(CraftRecipe::FusionCore)],
-    },
-    Technology {
-        id: TechId::QuantumComputing,
-        name: "Calcul quantique",
-        branch: "Recherche avancée",
-        requires: &[(ItemKind::FusionCore, 10), (ItemKind::AdvancedCircuit, 100)],
-        parents: &[TechId::FusionEngineering, TechId::AdvancedElectronics],
-        unlocks: &[Unlock::Recipe(CraftRecipe::QuantumProcessor)],
-    },
-];
+/// Une recherche du catalogue : nom, chapitre, parents, livraisons et plans accordés.
+pub type Technology = catalog::TechDef;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResearchState {
@@ -277,53 +43,268 @@ pub enum ResearchState {
 }
 
 pub fn technology(id: TechId) -> &'static Technology {
-    TECHNOLOGIES
-        .iter()
-        .find(|technology| technology.id == id)
-        .expect("chaque identifiant appartient à l'arbre")
+    catalog::get().tech(id)
 }
 
-pub fn technology_for_unlock(unlock: Unlock) -> Option<&'static Technology> {
-    TECHNOLOGIES
-        .iter()
-        .find(|technology| technology.unlocks.contains(&unlock))
+/// Toutes les recherches, chapitre par chapitre, dans l'ordre du catalogue.
+pub fn technologies() -> impl Iterator<Item = TechId> {
+    (0..catalog::get().technologies.len()).map(|i| catalog::TechIx(i as u16))
 }
 
-fn requirements_met(technology: &Technology, deliveries: &Deliveries) -> bool {
-    technology
-        .requires
-        .iter()
-        .all(|&(kind, amount)| deliveries.total(kind) >= amount)
+pub fn technology_count() -> usize {
+    catalog::get().technologies.len()
 }
 
-pub fn prerequisites_met(id: TechId, deliveries: &Deliveries, creative: bool) -> bool {
-    creative
-        || technology(id)
-            .parents
-            .iter()
-            .all(|&parent| is_researched(parent, deliveries, false))
+/// Chapitre d'une recherche : « 1 · Île ».
+pub fn chapter_label(id: TechId) -> String {
+    let chapter = &catalog::get().chapters[technology(id).chapter.index()];
+    format!("{} · {}", chapter.tier, chapter.name)
 }
 
-pub fn is_researched(id: TechId, deliveries: &Deliveries, creative: bool) -> bool {
-    creative
-        || (requirements_met(technology(id), deliveries)
-            && prerequisites_met(id, deliveries, false))
+/// Recherche qui accorde chaque plan que le jeu sait construire ou fabriquer.
+fn grants() -> &'static HashMap<Unlock, TechId> {
+    static GRANTS: OnceLock<HashMap<Unlock, TechId>> = OnceLock::new();
+    GRANTS.get_or_init(|| {
+        let c = catalog::get();
+        let mut map = HashMap::new();
+        for id in technologies() {
+            let u = &technology(id).unlocks;
+            for &b in &u.buildings {
+                if let Some(kind) = BuildingKind::ALL
+                    .into_iter()
+                    .find(|&k| catalog::game::building_ix(k) == Some(b))
+                {
+                    map.insert(Unlock::Building(kind), id);
+                }
+            }
+            for &r in &u.recipes {
+                let rid = &c.recipe(r).id;
+                if let Some(recipe) = CraftRecipe::ALL
+                    .into_iter()
+                    .find(|recipe| format!("{recipe:?}") == *rid)
+                {
+                    map.insert(Unlock::Recipe(recipe), id);
+                }
+            }
+            for module in &u.modules {
+                for kind in [ModuleKind::Speed, ModuleKind::Efficiency] {
+                    if format!("{kind:?}") == *module {
+                        map.insert(Unlock::Module(kind), id);
+                    }
+                }
+            }
+            if u.construction_tools.iter().any(|t| t == "Conveyor") {
+                map.insert(Unlock::Conveyor, id);
+            }
+        }
+        map
+    })
 }
 
-pub fn research_state(id: TechId, deliveries: &Deliveries, creative: bool) -> ResearchState {
-    if is_researched(id, deliveries, creative) {
-        ResearchState::Complete
-    } else if prerequisites_met(id, deliveries, creative) {
-        ResearchState::Available
-    } else {
-        ResearchState::Locked
+pub fn technology_for_unlock(unlock: Unlock) -> Option<TechId> {
+    grants().get(&unlock).copied()
+}
+
+/// Livraison cumulée au hub demandée par une recherche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Delivery {
+    pub item: catalog::ItemIx,
+    pub amount: u64,
+}
+
+impl Delivery {
+    /// L'objet du jeu (`None` : objet d'un chapitre pas encore en jeu).
+    pub fn kind(self) -> Option<ItemKind> {
+        catalog::game::item_kind(self.item)
+    }
+
+    pub fn delivered(self, deliveries: &Deliveries) -> u64 {
+        self.kind().map_or(0, |kind| deliveries.total(kind))
+    }
+
+    /// « 40 plaques de cuivre », ou le nom du catalogue pour un objet à venir.
+    pub fn quantity(self, count: u64) -> String {
+        match self.kind() {
+            Some(kind) => kind.quantity(count.min(u64::from(u32::MAX)) as u32),
+            None => format!(
+                "{count} × {} (pas encore en jeu)",
+                catalog::get().item(self.item).name
+            ),
+        }
     }
 }
 
-pub fn technologies_completed(deliveries: &Deliveries, creative: bool) -> usize {
-    TECHNOLOGIES
+pub fn requirements(id: TechId) -> Vec<Delivery> {
+    technology(id)
+        .hub_deliveries
         .iter()
-        .filter(|technology| is_researched(technology.id, deliveries, creative))
+        .map(|q| Delivery {
+            item: q.item,
+            amount: u64::from(q.amount),
+        })
+        .collect()
+}
+
+/// Premiers retours de fusée exigés, par nom de planète (pas encore en jeu).
+pub fn required_returns(id: TechId) -> Vec<&'static str> {
+    let c = catalog::get();
+    technology(id)
+        .first_returns
+        .iter()
+        .map(|&r| c.route(r).name.as_str())
+        .collect()
+}
+
+/// Noms des plans accordés, ceux qui ne sont pas encore en jeu marqués « à venir ».
+pub fn unlock_names(id: TechId) -> Vec<String> {
+    let c = catalog::get();
+    let u = &technology(id).unlocks;
+    let later = |name: &str| format!("{name} (à venir)");
+    let mut names = Vec::new();
+    for &b in &u.buildings {
+        let name = &c.building(b).name;
+        let in_game = BuildingKind::ALL
+            .into_iter()
+            .any(|k| catalog::game::building_ix(k) == Some(b));
+        names.push(if in_game { name.clone() } else { later(name) });
+    }
+    for tool in &u.construction_tools {
+        names.push(if tool == "Conveyor" {
+            "Convoyeur".into()
+        } else {
+            later(tool)
+        });
+    }
+    for module in &u.modules {
+        let kind = [ModuleKind::Speed, ModuleKind::Efficiency]
+            .into_iter()
+            .find(|k| format!("{k:?}") == *module);
+        names.push(kind.map_or_else(|| later(module), |k| k.name().to_string()));
+    }
+    for &r in &u.recipes {
+        let recipe = c.recipe(r);
+        let in_game = CraftRecipe::ALL
+            .into_iter()
+            .any(|k| format!("{k:?}") == recipe.id)
+            || catalog::game::furnace_recipes().iter().any(|f| {
+                recipe
+                    .inputs
+                    .first()
+                    .is_some_and(|q| catalog::game::item_ix(f.input) == q.item)
+                    && c.building(recipe.machine).id == "Furnace"
+            });
+        names.push(if in_game {
+            format!("recette {}", recipe.name)
+        } else {
+            later(&format!("recette {}", recipe.name))
+        });
+    }
+    for feature in &u.features {
+        // La carte existe déjà ; son verrouillage viendra avec la station de prospection.
+        names.push(if feature == "island_map" {
+            "Carte de l'île".into()
+        } else {
+            later(feature)
+        });
+    }
+    for &route in &u.routes {
+        names.push(later(&format!("route vers {}", c.route(route).name)));
+    }
+    for tier in &u.platform_tiers {
+        names.push(later(&format!("plateforme de lancement, niveau {tier}")));
+    }
+    for stage in &u.stargate_stages {
+        names.push(later(&format!("Stargate : étape « {stage} »")));
+    }
+    names
+}
+
+/// État de toutes les recherches pour ces livraisons, indexé par `TechId`.
+///
+/// Une recherche est acquise quand son chapitre est ouvert, que ses parents sont acquis,
+/// que les livraisons cumulées au hub suffisent et que ses premiers retours de fusée ont eu
+/// lieu (les fusées n'existent pas encore : ces recherches restent verrouillées).
+fn researched_all(deliveries: &Deliveries) -> Vec<bool> {
+    fn visit(id: TechId, deliveries: &Deliveries, memo: &mut Vec<Option<bool>>) -> bool {
+        if let Some(done) = memo[id.index()] {
+            return done;
+        }
+        // Garde contre une boucle : le catalogue est validé sans cycle.
+        memo[id.index()] = Some(false);
+        let c = catalog::get();
+        let t = technology(id);
+        let chapter_open = match c.chapters[t.chapter.index()].opens {
+            catalog::ChapterOpening::NewGame => true,
+            catalog::ChapterOpening::Route(route) => technologies()
+                .filter(|&other| technology(other).unlocks.routes.contains(&route))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .any(|other| visit(other, deliveries, memo)),
+        };
+        let done = chapter_open
+            && t.first_returns.is_empty()
+            && requirements(id)
+                .iter()
+                .all(|r| r.delivered(deliveries) >= r.amount)
+            && t.parents
+                .clone()
+                .into_iter()
+                .all(|p| visit(p, deliveries, memo));
+        memo[id.index()] = Some(done);
+        done
+    }
+    let mut memo = vec![None; technology_count()];
+    technologies()
+        .map(|id| visit(id, deliveries, &mut memo))
+        .collect()
+}
+
+pub fn is_researched(id: TechId, deliveries: &Deliveries, creative: bool) -> bool {
+    creative || researched_all(deliveries)[id.index()]
+}
+
+/// États de toutes les recherches d'un coup, indexés par `TechId` (affichage).
+pub fn research_states(deliveries: &Deliveries, creative: bool) -> Vec<ResearchState> {
+    let done = researched_all(deliveries);
+    technologies()
+        .map(|id| {
+            if creative || done[id.index()] {
+                ResearchState::Complete
+            } else if technology(id).parents.iter().all(|p| done[p.index()]) {
+                ResearchState::Available
+            } else {
+                ResearchState::Locked
+            }
+        })
+        .collect()
+}
+
+/// Recherche à proposer comme prochain objectif : disponible, réalisable aujourd'hui (pas
+/// d'objet à venir ni de retour de fusée, pas facultative), de préférence une qui accorde
+/// quelque chose de jouable. `None` : plus rien d'accessible.
+pub fn next_goal(deliveries: &Deliveries) -> Option<TechId> {
+    let states = research_states(deliveries, false);
+    let feasible = |id: TechId| {
+        let t = technology(id);
+        states[id.index()] == ResearchState::Available
+            && !t.optional
+            && t.first_returns.is_empty()
+            && requirements(id).iter().all(|r| r.kind().is_some())
+    };
+    let playable = |id: TechId| unlock_names(id).iter().any(|n| !n.ends_with("(à venir)"));
+    technologies()
+        .filter(|&id| feasible(id))
+        .find(|&id| playable(id))
+        .or_else(|| technologies().find(|&id| feasible(id)))
+}
+
+pub fn technologies_completed(deliveries: &Deliveries, creative: bool) -> usize {
+    if creative {
+        return technology_count();
+    }
+    researched_all(deliveries)
+        .into_iter()
+        .filter(|&d| d)
         .count()
 }
 
@@ -337,32 +318,18 @@ pub fn is_unlocked(unlock: Unlock, deliveries: &Deliveries, creative: bool) -> b
     creative
         || !creative_only(unlock)
             && technology_for_unlock(unlock)
-                .is_some_and(|technology| is_researched(technology.id, deliveries, false))
+                .is_some_and(|technology| is_researched(technology, deliveries, false))
 }
 
 /// Prix d'une construction : objets et quantités.
 pub type Cost = Vec<(ItemKind, u32)>;
 
 pub fn building_cost(kind: BuildingKind) -> Cost {
-    use ItemKind::{CopperPlate, CopperWire, ElectricMotor, IronGear, IronPlate, IronRod};
     match kind {
-        // Le kit de départ : tout se paie en plaques de fer.
-        BuildingKind::Extractor => vec![(IronPlate, 10)],
-        BuildingKind::BiomassBurner => vec![(IronPlate, 8)],
-        // Créatif seulement : son prix ne sert qu'au remboursement des anciennes parties.
-        BuildingKind::Generator => vec![(IronPlate, 8)],
-        BuildingKind::Furnace => vec![(IronPlate, 8)],
-        BuildingKind::Storage => vec![(IronPlate, 4)],
-        BuildingKind::Pole => vec![(IronPlate, 2)],
-        BuildingKind::Hub => vec![(IronPlate, 15)],
-        // Ensuite, chaque machine se construit avec ce que la précédente fabrique.
-        BuildingKind::Mill => vec![(IronPlate, 12), (CopperPlate, 6)],
-        BuildingKind::Assembler => vec![(IronPlate, 10), (IronRod, 10), (CopperWire, 10)],
-        BuildingKind::Crusher => vec![(IronPlate, 10), (IronGear, 10), (ElectricMotor, 4)],
-        BuildingKind::CoalGenerator => vec![(IronPlate, 20), (IronRod, 10), (CopperWire, 20)],
-        // Pierre brute, tirée d'un extracteur sur un gisement de pierre.
-        BuildingKind::Foundation => vec![(ItemKind::Stone, 6)],
-        BuildingKind::Splitter | BuildingKind::Merger => vec![(IronPlate, 6)],
+        // Créatif seulement, hors catalogue : son prix ne sert qu'au remboursement des
+        // anciennes parties.
+        BuildingKind::Generator => vec![(ItemKind::IronPlate, 8)],
+        _ => catalog::game::building_cost(kind).to_vec(),
     }
 }
 
@@ -429,7 +396,6 @@ pub fn describe(cost: &[(ItemKind, u32)]) -> String {
 mod tests {
     use super::*;
     use crate::player::INVENTORY_SLOTS;
-    use crate::save::STARTER_IRON_PLATES;
 
     fn delivered(items: &[(ItemKind, u64)]) -> Deliveries {
         let mut d = Deliveries::default();
@@ -439,46 +405,58 @@ mod tests {
         d
     }
 
+    fn id(name: &str) -> TechId {
+        catalog::get().tech_ix(name).expect(name)
+    }
+
     #[test]
     fn technologies_require_deliveries_and_their_parent_branches() {
         let empty = Deliveries::default();
-        assert!(is_researched(TechId::Foundation, &empty, false));
+        assert!(is_researched(id("Foundation"), &empty, false));
+        // La cartographie (5 minerais de fer) ouvre la logistique et le laminage.
+        let ore = (ItemKind::IronOre, 5);
         assert!(!is_researched(
-            TechId::Logistics,
-            &delivered(&[(ItemKind::IronPlate, 49)]),
-            false
-        ));
-        assert!(is_researched(
-            TechId::Logistics,
+            id("Logistics"),
             &delivered(&[(ItemKind::IronPlate, 50)]),
             false
         ));
         assert!(!is_researched(
-            TechId::CopperWorks,
-            &delivered(&[(ItemKind::CopperPlate, 39)]),
+            id("Logistics"),
+            &delivered(&[ore, (ItemKind::IronPlate, 49)]),
             false
         ));
         assert!(is_researched(
-            TechId::CopperWorks,
-            &delivered(&[(ItemKind::CopperPlate, 40)]),
+            id("Logistics"),
+            &delivered(&[ore, (ItemKind::IronPlate, 50)]),
+            false
+        ));
+        assert!(!is_researched(
+            id("CopperWorks"),
+            &delivered(&[ore, (ItemKind::CopperPlate, 39)]),
+            false
+        ));
+        assert!(is_researched(
+            id("CopperWorks"),
+            &delivered(&[ore, (ItemKind::CopperPlate, 40)]),
             false
         ));
 
         let parts = [
+            ore,
             (ItemKind::IronPlate, 100),
             (ItemKind::IronRod, 50),
             (ItemKind::CopperWire, 99),
             (ItemKind::CopperPlate, 40),
         ];
-        assert!(!is_researched(TechId::Assembly, &delivered(&parts), false));
+        assert!(!is_researched(id("Assembly"), &delivered(&parts), false));
         let mut enough = parts;
-        enough[2].1 = 100;
+        enough[3].1 = 100;
         // Sans la logistique (50 plaques de fer, déjà livrées ici), pas d'assemblage.
-        assert!(is_researched(TechId::Assembly, &delivered(&enough), false));
+        assert!(is_researched(id("Assembly"), &delivered(&enough), false));
 
         // Les engrenages seuls ne suffisent pas si la branche mécanique n'est pas ouverte.
         let orphaned_parts = delivered(&[(ItemKind::IronGear, 500)]);
-        assert!(!is_researched(TechId::Mechanical, &orphaned_parts, false));
+        assert!(!is_researched(id("Mechanical"), &orphaned_parts, false));
         assert!(!is_unlocked(
             Unlock::Module(ModuleKind::Speed),
             &orphaned_parts,
@@ -516,9 +494,49 @@ mod tests {
         assert!(is_unlocked(Unlock::Conveyor, &start, true));
         assert!(is_unlocked(
             Unlock::Conveyor,
-            &delivered(&[(ItemKind::IronPlate, 50)]),
+            &delivered(&[(ItemKind::IronOre, 5), (ItemKind::IronPlate, 50)]),
             false
         ));
+    }
+
+    /// Les chapitres suivants attendent les fusées : rien ne s'y débloque en mode normal,
+    /// même avec des livraisons illimitées ; le mode créatif ouvre tout.
+    #[test]
+    fn later_chapters_wait_for_rocket_returns() {
+        let everything: Vec<_> = ItemKind::ALL.iter().map(|&k| (k, 1_000_000)).collect();
+        let d = delivered(&everything);
+        assert!(is_researched(id("QuantumComputing"), &d, false));
+        assert!(!is_researched(id("OrbitalRefining"), &d, false));
+        assert!(!is_researched(id("LongRange"), &d, false));
+        assert!(is_researched(id("OrbitalRefining"), &d, true));
+        // Une recherche dont la livraison n'est pas encore en jeu reste verrouillée.
+        assert!(!is_researched(id("ProcessChemistry"), &d, false));
+        assert!(
+            unlock_names(id("OrbitalExtraction"))
+                .iter()
+                .any(|n| n.contains("Aster") && n.ends_with("(à venir)"))
+        );
+    }
+
+    /// L'objectif affiché ne reste jamais sur une recherche impossible : après les circuits de
+    /// fluides et le verre, la chimie de procédé (verre clair, tronçons de conduite, pas encore
+    /// en jeu) est « disponible » mais ne doit pas être proposée.
+    #[test]
+    fn the_next_goal_is_always_reachable() {
+        let mut d = Deliveries::default();
+        let mut guard = 0;
+        while let Some(goal) = next_goal(&d) {
+            assert_ne!(technology(goal).id, "ProcessChemistry");
+            assert!(!technology(goal).optional);
+            for r in requirements(goal) {
+                d.record(r.kind().expect("objet en jeu"), r.amount, 0);
+            }
+            guard += 1;
+            assert!(guard < 100);
+        }
+        assert!(is_researched(id("Glassworks"), &d, false));
+        assert!(is_researched(id("QuantumComputing"), &d, false));
+        assert!(!is_researched(id("ProcessChemistry"), &d, false));
     }
 
     #[test]
@@ -554,7 +572,12 @@ mod tests {
             .flat_map(|&k| building_cost(k))
             .map(|(_, n)| n)
             .sum();
-        assert!(total <= STARTER_IRON_PLATES, "{total} plaques nécessaires");
+        let starter = catalog::game::starting_inventory()
+            .iter()
+            .filter(|(kind, _)| *kind == ItemKind::IronPlate)
+            .map(|&(_, n)| n)
+            .sum::<u32>();
+        assert!(total <= starter, "{total} plaques nécessaires");
     }
 
     #[test]
@@ -594,10 +617,10 @@ mod tests {
                 let made_by = CraftRecipe::ALL
                     .into_iter()
                     .find(|r| r.output().0 == item)
-                    .map(|r| technology_for_unlock(Unlock::Recipe(r)).unwrap().id);
+                    .map(|r| technology_for_unlock(Unlock::Recipe(r)).unwrap());
                 if let Some(source) = made_by {
                     assert!(
-                        source != tech.id && is_ancestor(source, tech.id),
+                        source != tech && is_ancestor(source, tech),
                         "{kind:?} coûte {item:?}, fabriqué par {source:?}"
                     );
                 }

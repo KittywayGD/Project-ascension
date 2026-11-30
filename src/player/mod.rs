@@ -10,7 +10,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 
 use crate::app::PlayState;
-use crate::building::Buildings;
+use crate::building::{Buildings, ShowcaseView};
 use crate::collision::{collide, highest_top};
 use crate::game::{PendingSave, Screen, WorldSetup, reset};
 use crate::inventory::Inventory;
@@ -121,7 +121,12 @@ impl Plugin for PlayerPlugin {
     }
 }
 
-fn spawn_player(mut commands: Commands, terrain: Res<Terrain>, pending: Option<Res<PendingSave>>) {
+fn spawn_player(
+    mut commands: Commands,
+    terrain: Res<Terrain>,
+    pending: Option<Res<PendingSave>>,
+    showcase: Res<ShowcaseView>,
+) {
     // Partie chargée : position, regard et mode sauvegardés.
     if let Some(pending) = pending {
         let saved = &pending.0.player;
@@ -143,6 +148,25 @@ fn spawn_player(mut commands: Commands, terrain: Res<Terrain>, pending: Option<R
             ),
             camera_rendering(),
             player,
+        ));
+        return;
+    }
+
+    // Usine vitrine : en vol, face à l'usine.
+    if let Some((eye, center)) = showcase.0 {
+        let look = Transform::from_translation(eye).looking_at(center, Vec3::Y);
+        let (yaw, pitch, _) = look.rotation.to_euler(EulerRot::YXZ);
+        commands.spawn((
+            Name::new("Joueur"),
+            Camera3d::default(),
+            look,
+            camera_rendering(),
+            Player {
+                yaw,
+                pitch,
+                mode: MoveMode::Fly,
+                ..default()
+            },
         ));
         return;
     }

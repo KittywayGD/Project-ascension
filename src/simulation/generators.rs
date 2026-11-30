@@ -10,16 +10,12 @@
 
 use super::clock::TICK_RATE_HZ;
 use super::production::{FULL_POWER, MachineState};
+use crate::catalog::game;
 use crate::inventory::{Inventory, ItemKind, MachineSlot};
 use serde::{Deserialize, Serialize};
 
 /// Capacité de la réserve de combustible.
 pub const FUEL_SLOT_CAPACITY: u32 = 50;
-/// Puissance d'un brûleur à biomasse, en watts : de quoi faire tourner un extracteur et
-/// un four.
-pub const BIOMASS_BURNER_POWER_W: u64 = 80_000;
-/// Puissance d'une centrale à charbon, en watts.
-pub const COAL_GENERATOR_POWER_W: u64 = 200_000;
 
 /// Énergie d'une unité de combustible, en joules (`None` si ça ne brûle pas).
 pub fn fuel_value_j(kind: ItemKind) -> Option<u64> {
@@ -42,19 +38,14 @@ pub enum GeneratorKind {
 }
 
 impl GeneratorKind {
+    /// Puissance produite, lue dans le catalogue (`generation_w`).
     pub fn power_w(self) -> u64 {
-        match self {
-            GeneratorKind::Biomass => BIOMASS_BURNER_POWER_W,
-            GeneratorKind::Coal => COAL_GENERATOR_POWER_W,
-        }
+        game::generation_w(self)
     }
 
-    /// Le seul combustible accepté.
+    /// Le seul combustible accepté, lu dans le catalogue (`fuel`).
     pub fn fuel(self) -> ItemKind {
-        match self {
-            GeneratorKind::Biomass => ItemKind::Biomass,
-            GeneratorKind::Coal => ItemKind::Coal,
-        }
+        game::fuel(self)
     }
 }
 
@@ -203,10 +194,10 @@ mod tests {
         let mut g = FuelGenerator::new(GeneratorKind::Biomass);
         assert_eq!(g.offer_w(), 0, "sans combustible, rien à offrir");
         assert_eq!(g.insert(ItemKind::Biomass, 2), 2);
-        assert_eq!(g.offer_w(), BIOMASS_BURNER_POWER_W);
+        assert_eq!(g.offer_w(), GeneratorKind::Biomass.power_w());
         run(&mut g, 20 * TICK_RATE_HZ, FULL_POWER);
         assert_eq!((g.burned_total(), g.fuel().count()), (1, 1));
-        assert_eq!(g.output_w(), BIOMASS_BURNER_POWER_W);
+        assert_eq!(g.output_w(), GeneratorKind::Biomass.power_w());
         run(&mut g, 20 * TICK_RATE_HZ, FULL_POWER);
         assert_eq!((g.burned_total(), g.fuel().count()), (2, 0));
         assert_eq!(g.offer_w(), 0, "tout brûlé");
@@ -221,7 +212,7 @@ mod tests {
         // À quart de charge, une unité de charbon dure 4 × 20 s.
         run(&mut g, 79 * TICK_RATE_HZ, 250);
         assert!(g.offer_w() > 0);
-        assert_eq!(g.output_w(), COAL_GENERATOR_POWER_W / 4);
+        assert_eq!(g.output_w(), GeneratorKind::Coal.power_w() / 4);
         run(&mut g, TICK_RATE_HZ, 250);
         assert_eq!(g.offer_w(), 0);
         // Sans demande, rien ne brûle.

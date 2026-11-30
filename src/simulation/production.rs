@@ -15,6 +15,8 @@ use std::collections::VecDeque;
 
 use super::clock::TICK_RATE_HZ;
 use super::modules::MachineStats;
+use super::sim_world::BuildingKind;
+use crate::catalog::game;
 use crate::inventory::{Inventory, ItemBuffer, ItemKind, MachineSlot};
 use crate::world::deposits::{DepositId, Purity, ResourceKind};
 use serde::{Deserialize, Serialize};
@@ -24,32 +26,21 @@ pub const TICKS_PER_MINUTE: u32 = TICK_RATE_HZ * 60;
 /// Alimentation complète, en millièmes.
 pub const FULL_POWER: u32 = 1000;
 
-/// Débit d'un extracteur sur un gisement de pureté normale, en unités/minute.
-pub const EXTRACTOR_BASE_RATE_PER_MIN: u32 = 30;
 /// Capacité de l'inventaire de sortie d'un extracteur.
 pub const EXTRACTOR_OUTPUT_CAPACITY: u32 = 50;
-/// Puissance demandée par un extracteur en marche, en watts.
-pub const EXTRACTOR_POWER_W: u64 = 30_000;
 
 /// Capacité de l'entrée et de la sortie d'un four.
 pub const FURNACE_SLOT_CAPACITY: u32 = 50;
-/// Puissance demandée par un four en marche, en watts.
-pub const FURNACE_POWER_W: u64 = 50_000;
 
 /// Capacité de chaque entrée et de la sortie d'une machine à recettes.
 pub const CRAFTER_SLOT_CAPACITY: u32 = 50;
 /// Nombre maximal d'entrées d'une machine à recettes (l'assembleur les a toutes).
 pub const CRAFTER_MAX_INPUTS: usize = 3;
-/// Puissance demandée par un assembleur en marche, en watts.
-pub const ASSEMBLER_POWER_W: u64 = 40_000;
-/// Puissance demandée par un broyeur en marche, en watts.
-pub const CRUSHER_POWER_W: u64 = 60_000;
-/// Puissance demandée par un laminoir en marche, en watts.
-pub const MILL_POWER_W: u64 = 30_000;
 
-/// Débit théorique d'un extracteur selon la pureté du gisement.
+/// Débit théorique d'un extracteur selon la pureté du gisement (catalogue : débit sur un
+/// gisement normal).
 pub fn extractor_rate_per_min(purity: Purity) -> u32 {
-    EXTRACTOR_BASE_RATE_PER_MIN * purity.rate_percent() / 100
+    game::extractor_rate_per_min() * purity.rate_percent() / 100
 }
 
 /// Une recette : 1 objet d'entrée → 1 objet de sortie, en `duration_ticks` à pleine puissance.
@@ -67,43 +58,13 @@ impl Recipe {
     }
 }
 
-/// Recettes du four : 2 s par plaque de minerai brut à pleine puissance (100 kJ à 50 kW).
-/// Le minerai broyé fond deux fois plus vite : un four suit un broyeur (60 /min).
-pub const FURNACE_RECIPES: [Recipe; 6] = [
-    Recipe {
-        input: ItemKind::IronOre,
-        output: ItemKind::IronPlate,
-        duration_ticks: 2 * TICK_RATE_HZ,
-    },
-    Recipe {
-        input: ItemKind::CopperOre,
-        output: ItemKind::CopperPlate,
-        duration_ticks: 2 * TICK_RATE_HZ,
-    },
-    Recipe {
-        input: ItemKind::GoldOre,
-        output: ItemKind::GoldPlate,
-        duration_ticks: 3 * TICK_RATE_HZ,
-    },
-    Recipe {
-        input: ItemKind::UraniumOre,
-        output: ItemKind::UraniumPlate,
-        duration_ticks: 4 * TICK_RATE_HZ,
-    },
-    Recipe {
-        input: ItemKind::CrushedIronOre,
-        output: ItemKind::IronPlate,
-        duration_ticks: TICK_RATE_HZ,
-    },
-    Recipe {
-        input: ItemKind::CrushedCopperOre,
-        output: ItemKind::CopperPlate,
-        duration_ticks: TICK_RATE_HZ,
-    },
-];
+/// Recettes du four, lues dans le catalogue : la recette se choisit par l'objet déposé.
+pub fn furnace_recipes() -> &'static [Recipe] {
+    game::furnace_recipes()
+}
 
 pub fn furnace_recipe(input: ItemKind) -> Option<&'static Recipe> {
-    FURNACE_RECIPES.iter().find(|r| r.input == input)
+    furnace_recipes().iter().find(|r| r.input == input)
 }
 
 /// État d'une machine, commun à l'extracteur et au four.
@@ -180,7 +141,8 @@ impl Extractor {
 
     /// Puissance demandée quand il travaille, modules compris.
     pub fn power_demand_w(&self) -> u64 {
-        self.stats.scale_power(EXTRACTOR_POWER_W)
+        self.stats
+            .scale_power(game::active_power_w(BuildingKind::Extractor))
     }
 
     pub fn output(&self) -> &ItemBuffer {
@@ -331,7 +293,8 @@ impl Furnace {
 
     /// Puissance demandée quand il travaille, modules compris.
     pub fn power_demand_w(&self) -> u64 {
-        self.stats.scale_power(FURNACE_POWER_W)
+        self.stats
+            .scale_power(game::active_power_w(BuildingKind::Furnace))
     }
 
     /// Durée d'une fabrication à pleine puissance, modules compris, en secondes.
@@ -369,7 +332,7 @@ impl Furnace {
     /// entrée, sinon le premier minerai accepté. Retourne (type, quantité) déplacés.
     pub fn load_from(&mut self, inventory: &mut Inventory) -> Option<(ItemKind, u32)> {
         let kind = self.input.kind().or_else(|| {
-            FURNACE_RECIPES
+            furnace_recipes()
                 .iter()
                 .map(|r| r.input)
                 .find(|&k| inventory.count(k) > 0 && self.accepts(k))
@@ -448,11 +411,7 @@ impl CrafterKind {
 
     /// Puissance demandée en marche, sans module, en watts.
     pub fn power_w(self) -> u64 {
-        match self {
-            CrafterKind::Assembler => ASSEMBLER_POWER_W,
-            CrafterKind::Crusher => CRUSHER_POWER_W,
-            CrafterKind::Mill => MILL_POWER_W,
-        }
+        game::active_power_w(self.building())
     }
 
     /// Nombre d'entrées : autant que d'ingrédients dans sa plus grosse recette.
@@ -471,23 +430,18 @@ impl CrafterKind {
     }
 }
 
-/// Une ligne de la table des recettes : machine, ingrédients, produit et durée.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Une recette de machine, lue dans le catalogue : machine, ingrédients, produit et durée.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipeDef {
     pub machine: CrafterKind,
-    /// Nom du produit, pour les boutons.
-    pub name: &'static str,
+    /// Nom de la recette, pour les boutons.
+    pub name: String,
     /// Un ingrédient par entrée (trois au plus).
-    pub inputs: &'static [(ItemKind, u32)],
+    pub inputs: Vec<(ItemKind, u32)>,
     /// Un seul produit : pas de sous-produit à trier.
     pub output: (ItemKind, u32),
     /// Durée d'une fabrication à pleine puissance, sans module, en ticks.
     pub duration_ticks: u32,
-}
-
-/// Secondes → ticks, pour écrire la table lisiblement.
-const fn secs(seconds: u32) -> u32 {
-    seconds * TICK_RATE_HZ
 }
 
 /// Recette d'une machine à recettes, choisie par le joueur dans le panneau de la machine.
@@ -537,142 +491,9 @@ impl CraftRecipe {
         CraftRecipe::PowerCell,
     ];
 
-    /// La table des recettes. Les durées sont calées sur un extracteur normal
-    /// (30 minerais/min) : un broyeur le suit et donne 60 minerais broyés/min, qu'un four
-    /// fond en 60 plaques/min ; un laminoir suit un four (30 plaques → 60 fils ou tiges).
-    pub const fn def(self) -> RecipeDef {
-        use CrafterKind::{Assembler, Crusher, Mill};
-        use ItemKind as I;
-        let (machine, name, inputs, output, seconds): (_, _, &'static [(ItemKind, u32)], _, _) =
-            match self {
-                CraftRecipe::CrushIron => (
-                    Crusher,
-                    "Fer broyé",
-                    &[(I::IronOre, 1)],
-                    (I::CrushedIronOre, 2),
-                    2,
-                ),
-                CraftRecipe::CrushCopper => (
-                    Crusher,
-                    "Cuivre broyé",
-                    &[(I::CopperOre, 1)],
-                    (I::CrushedCopperOre, 2),
-                    2,
-                ),
-                CraftRecipe::Wire => (
-                    Mill,
-                    "Fil de cuivre",
-                    &[(I::CopperPlate, 1)],
-                    (I::CopperWire, 2),
-                    2,
-                ),
-                CraftRecipe::IronRod => (
-                    Mill,
-                    "Tige de fer",
-                    &[(I::IronPlate, 1)],
-                    (I::IronRod, 2),
-                    2,
-                ),
-                CraftRecipe::Gear => (
-                    Assembler,
-                    "Engrenage",
-                    &[(I::IronPlate, 2)],
-                    (I::IronGear, 1),
-                    4,
-                ),
-                CraftRecipe::Motor => (
-                    Assembler,
-                    "Moteur électrique",
-                    &[(I::IronGear, 1), (I::IronRod, 2), (I::CopperWire, 4)],
-                    (I::ElectricMotor, 1),
-                    6,
-                ),
-                CraftRecipe::Circuit => (
-                    Assembler,
-                    "Circuit",
-                    &[(I::IronPlate, 1), (I::CopperWire, 3)],
-                    (I::Circuit, 1),
-                    3,
-                ),
-                CraftRecipe::StoneBrick => (
-                    Assembler,
-                    "Brique de pierre",
-                    &[(I::Stone, 2)],
-                    (I::StoneBrick, 1),
-                    2,
-                ),
-                CraftRecipe::Carbon => (Assembler, "Carbone", &[(I::Coal, 2)], (I::Carbon, 1), 2),
-                CraftRecipe::SteelPlate => (
-                    Assembler,
-                    "Plaque d'acier",
-                    &[(I::IronPlate, 2), (I::Carbon, 1)],
-                    (I::SteelPlate, 1),
-                    5,
-                ),
-                CraftRecipe::Plastic => (
-                    Assembler,
-                    "Plastique",
-                    &[(I::CrudeOil, 2), (I::Carbon, 1)],
-                    (I::Plastic, 2),
-                    5,
-                ),
-                CraftRecipe::AdvancedCircuit => (
-                    Assembler,
-                    "Circuit avancé",
-                    &[(I::Circuit, 2), (I::GoldPlate, 1)],
-                    (I::AdvancedCircuit, 1),
-                    8,
-                ),
-                CraftRecipe::Battery => (
-                    Assembler,
-                    "Batterie",
-                    &[(I::CopperPlate, 2), (I::Plastic, 1)],
-                    (I::Battery, 1),
-                    8,
-                ),
-                CraftRecipe::UraniumFuelRod => (
-                    Assembler,
-                    "Barre uranium",
-                    &[(I::UraniumPlate, 2), (I::SteelPlate, 1)],
-                    (I::UraniumFuelRod, 1),
-                    12,
-                ),
-                CraftRecipe::NuclearCore => (
-                    Assembler,
-                    "Cœur nucléaire",
-                    &[(I::UraniumFuelRod, 2), (I::AdvancedCircuit, 1)],
-                    (I::NuclearCore, 1),
-                    20,
-                ),
-                CraftRecipe::FusionCore => (
-                    Assembler,
-                    "Cœur de fusion",
-                    &[(I::NuclearCore, 1), (I::PowerCell, 2)],
-                    (I::FusionCore, 1),
-                    30,
-                ),
-                CraftRecipe::QuantumProcessor => (
-                    Assembler,
-                    "Processeur quantique",
-                    &[(I::FusionCore, 1), (I::AdvancedCircuit, 2)],
-                    (I::QuantumProcessor, 1),
-                    45,
-                ),
-                CraftRecipe::PowerCell => (
-                    Assembler,
-                    "Cellule énergétique",
-                    &[(I::Battery, 2), (I::AdvancedCircuit, 1)],
-                    (I::PowerCell, 1),
-                    18,
-                ),
-            };
-        RecipeDef {
-            machine,
-            name,
-            inputs,
-            output,
-            duration_ticks: secs(seconds),
-        }
+    /// Ingrédients, produit et durée, lus dans le catalogue sous le même identifiant.
+    pub fn def(self) -> &'static RecipeDef {
+        game::craft_recipe(self)
     }
 
     /// Machine qui fait cette recette.
@@ -682,7 +503,7 @@ impl CraftRecipe {
 
     /// Ingrédients d'une fabrication, un par entrée de la machine.
     pub fn inputs(self) -> &'static [(ItemKind, u32)] {
-        self.def().inputs
+        &self.def().inputs
     }
 
     /// Produit d'une fabrication.
@@ -697,7 +518,7 @@ impl CraftRecipe {
 
     /// Nom du produit, pour les boutons.
     pub fn name(self) -> &'static str {
-        self.def().name
+        &self.def().name
     }
 
     /// « 1 plaque de fer + 3 fils de cuivre → 1 circuit ».
@@ -1036,7 +857,7 @@ mod tests {
         f.stats.speed_percent = 200; // 1 s par plaque
         run_furnace(&mut f, 20, FULL_POWER);
         assert_eq!(f.output().count(), 1);
-        assert_eq!(f.craft_seconds(&FURNACE_RECIPES[0]), 1.0);
+        assert_eq!(f.craft_seconds(&furnace_recipes()[0]), 1.0);
     }
 
     #[test]
@@ -1131,7 +952,10 @@ mod tests {
 
     #[test]
     fn furnace_recipe_costs_100_kilojoules() {
-        assert_eq!(FURNACE_RECIPES[0].energy_j(FURNACE_POWER_W), 100_000);
+        assert_eq!(
+            furnace_recipes()[0].energy_j(game::active_power_w(BuildingKind::Furnace)),
+            100_000
+        );
     }
 
     #[test]
@@ -1279,7 +1103,7 @@ mod tests {
         run_crafter(&mut a, TICKS_PER_MINUTE / 2, FULL_POWER);
         assert_eq!(a.output().count(), 30, "15 plaques en 30 s");
         assert_eq!(a.input(0).unwrap().count(), 15);
-        assert_eq!(a.power_demand_w(), MILL_POWER_W);
+        assert_eq!(a.power_demand_w(), CrafterKind::Mill.power_w());
     }
 
     #[test]

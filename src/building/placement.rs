@@ -707,7 +707,7 @@ fn nearest_input(id: BuildingId, building: &PlacedBuilding, aim: Vec3, sim: &Sim
 }
 
 /// Le segment reste-t-il au-dessus du sol (à 5 cm près), échantillonné tous les 50 cm ?
-fn passes_above_terrain(start: Vec3, end: Vec3, field: &HeightField) -> bool {
+pub fn passes_above_terrain(start: Vec3, end: Vec3, field: &HeightField) -> bool {
     let steps = (start.distance(end) / 0.5).ceil().max(1.0) as usize;
     (0..=steps).all(|k| {
         let p = start.lerp(end, k as f32 / steps as f32);

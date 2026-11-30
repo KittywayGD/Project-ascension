@@ -34,7 +34,7 @@ use crate::simulation::logistics::conveyor_max_rate_per_min;
 use crate::simulation::modules::{MachineStats, Module};
 use crate::simulation::production::{CRAFTER_MAX_INPUTS, CraftRecipe, MachineState};
 use crate::simulation::sim_world::{BuildingId, BuildingKind, Machine, STORAGE_SLOTS, SimWorld};
-use crate::simulation::tech::{self, ResearchState, TECHNOLOGIES, Technology, Unlock};
+use crate::simulation::tech::{self, ResearchState, TechId, Unlock};
 use crate::world::{Deposits, Plants};
 
 /// Police de l'interface : Fira Sans complète (accents, symboles), embarquée dans le
@@ -645,46 +645,44 @@ fn spawn_menu_ui(
         });
 }
 
-fn technology_requirements(
-    technology: &Technology,
-    deliveries: &crate::simulation::hub::Deliveries,
-) -> String {
-    if technology.requires.is_empty() {
-        return "Coût : aucun".to_string();
-    }
-    technology
-        .requires
-        .iter()
-        .map(|&(kind, amount)| {
+fn technology_requirements(id: TechId, deliveries: &crate::simulation::hub::Deliveries) -> String {
+    let mut parts: Vec<String> = tech::requirements(id)
+        .into_iter()
+        .map(|r| {
             format!(
                 "{}/{}",
-                deliveries.total(kind).min(amount),
-                kind.quantity(amount as u32)
+                r.delivered(deliveries).min(r.amount),
+                r.quantity(r.amount)
             )
         })
-        .collect::<Vec<_>>()
-        .join(" · ")
+        .collect();
+    parts.extend(
+        tech::required_returns(id)
+            .into_iter()
+            .map(|world| format!("premier retour de {world} (fusées à venir)")),
+    );
+    if parts.is_empty() {
+        "Coût : aucun".to_string()
+    } else {
+        parts.join(" · ")
+    }
 }
 
-fn technology_parents(technology: &Technology) -> String {
-    if technology.parents.is_empty() {
+fn technology_parents(id: TechId) -> String {
+    let parents = &tech::technology(id).parents;
+    if parents.is_empty() {
         return "Prérequis : aucun".to_string();
     }
-    let parents = technology
-        .parents
+    let parents = parents
         .iter()
-        .map(|&id| tech::technology(id).name)
+        .map(|&p| tech::technology(p).name.as_str())
         .collect::<Vec<_>>()
         .join(" + ");
     format!("Prérequis : {parents}")
 }
 
-fn technology_unlocks(technology: &Technology) -> String {
-    let unlocks = technology
-        .unlocks
-        .iter()
-        .map(|unlock| unlock.name())
-        .collect::<Vec<_>>();
+fn technology_unlocks(id: TechId) -> String {
+    let unlocks = tech::unlock_names(id);
     if unlocks.is_empty() {
         "Débloque : —".to_string()
     } else {
@@ -965,7 +963,9 @@ fn spawn_recipe_option(
         return;
     }
     let research = tech::technology_for_unlock(Unlock::Recipe(recipe))
-        .map_or("recherche", |technology| technology.name);
+        .map_or("recherche", |technology| {
+            tech::technology(technology).name.as_str()
+        });
     parent
         .spawn((
             Node {
@@ -1021,7 +1021,7 @@ fn on_button(
     {
         let name = tech::technology_for_unlock(Unlock::Recipe(recipe))
             .map_or("la technologie correspondante", |technology| {
-                technology.name
+                tech::technology(technology).name.as_str()
             });
         message.0 = format!("Recette verrouillée : débloque « {name} ».");
         return;
@@ -1454,20 +1454,17 @@ fn goal_line(world: &SimWorld, creative: bool) -> String {
     }
     let deliveries = world.deliveries();
     let completed = tech::technologies_completed(deliveries, false);
-    let next = TECHNOLOGIES.iter().find(|technology| {
-        tech::research_state(technology.id, deliveries, false) == ResearchState::Available
-    });
-    match next {
-        Some(technology) => format!(
+    match tech::next_goal(deliveries) {
+        Some(id) => format!(
             "Technologies {completed}/{} · {}\nLivrer : {} → {}",
-            TECHNOLOGIES.len(),
-            technology.name,
-            technology_requirements(technology, deliveries),
-            technology_unlocks(technology)
+            tech::technology_count(),
+            tech::technology(id).name,
+            technology_requirements(id, deliveries),
+            technology_unlocks(id)
         ),
         None => format!(
-            "Arbre technologique complet ({completed}/{}).",
-            TECHNOLOGIES.len()
+            "Plus de recherche accessible pour l'instant ({completed}/{}).",
+            tech::technology_count()
         ),
     }
 }
@@ -1479,11 +1476,9 @@ fn init_announced_technologies(
     sim: Res<Simulation>,
     session: Res<GameSession>,
 ) {
-    let completed = TECHNOLOGIES
-        .iter()
-        .map(|technology| {
-            tech::is_researched(technology.id, sim.world.deliveries(), session.creative)
-        })
+    let completed = tech::research_states(sim.world.deliveries(), session.creative)
+        .into_iter()
+        .map(|state| state == ResearchState::Complete)
         .collect();
     commands.insert_resource(AnnouncedTechnologies(completed));
 }
@@ -1543,16 +1538,16 @@ fn update_goal_hud(
     }
 
     let (mut toast_text, mut visibility) = toast.into_inner();
-    if announced.0.len() != TECHNOLOGIES.len() {
-        announced.0.resize(TECHNOLOGIES.len(), false);
+    if announced.0.len() != tech::technology_count() {
+        announced.0.resize(tech::technology_count(), false);
     }
     let mut newly_researched = Vec::new();
-    for (index, technology) in TECHNOLOGIES.iter().enumerate() {
-        let researched =
-            tech::is_researched(technology.id, sim.world.deliveries(), session.creative);
-        if researched && !announced.0[index] {
-            announced.0[index] = true;
-            newly_researched.push(technology.name);
+    let states = tech::research_states(sim.world.deliveries(), session.creative);
+    for id in tech::technologies() {
+        let researched = states[id.index()] == ResearchState::Complete;
+        if researched && !announced.0[id.index()] {
+            announced.0[id.index()] = true;
+            newly_researched.push(tech::technology(id).name.as_str());
         }
     }
     if !newly_researched.is_empty() {

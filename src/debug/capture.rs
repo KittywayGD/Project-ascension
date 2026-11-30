@@ -3,7 +3,7 @@
 //! changement visuel sans jouer).
 //!
 //! `--screenshot vue.png` produit `vue-usine.png`, `vue-detail.png`, `vue-paysage.png`,
-//! `vue-carte.png` (carte de l'île), `vue-pause.png` (menu pause), `vue-construction.png` (menu de construction) et
+//! `vue-technologies.png` (arbre technologique), `vue-carte.png` (carte de l'île), `vue-pause.png` (menu pause), `vue-construction.png` (menu de construction) et
 //! `vue-options.png` (options), puis, dans un monde à biomes, une vue à hauteur d'homme et
 //! une vue haute de chacun (`vue-biome-foret.png`, `vue-biome-foret-haut.png`…).
 //! Les vues visent le centre des bâtiments posés (lancer avec `--demo`), sinon le joueur.
@@ -16,7 +16,7 @@ use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_dis
 use bevy::transform::TransformSystems;
 
 use crate::app::PlayState;
-use crate::building::Buildings;
+use crate::building::{Buildings, ShowcaseView};
 use crate::game::Screen;
 use crate::player::{MoveMode, Player};
 use crate::settings::OptionsOpen;
@@ -54,6 +54,8 @@ enum View {
     Landscape,
     /// Carte de l'île (M) ouverte.
     Map,
+    /// Arbre technologique (U) ouvert.
+    Technology,
     /// Menu pause par-dessus l'usine.
     Pause,
     /// Menu de construction (B) ouvert.
@@ -69,7 +71,7 @@ impl View {
     fn play_state(self) -> PlayState {
         match self {
             View::Pause | View::Options => PlayState::Paused,
-            View::BuildMenu | View::Map => PlayState::Menu,
+            View::BuildMenu | View::Map | View::Technology => PlayState::Menu,
             View::Factory | View::Detail | View::Landscape | View::Biome(..) => PlayState::Running,
         }
     }
@@ -94,9 +96,11 @@ fn views(biomes: bool) -> Vec<(View, String)> {
     views
 }
 
-const VIEWS: [(View, &str); 7] = [
+const VIEWS: [(View, &str); 8] = [
     (View::Factory, "usine"),
     (View::Detail, "detail"),
+    // Entre deux vues en jeu : le menu ouvert ne change qu'en entrant dans l'état Menu.
+    (View::Technology, "technologies"),
     (View::Landscape, "paysage"),
     (View::Map, "carte"),
     (View::Pause, "pause"),
@@ -208,6 +212,7 @@ fn auto_capture(
     mut next: ResMut<NextState<PlayState>>,
     terrain: Res<Terrain>,
     buildings: Res<Buildings>,
+    showcase: Res<ShowcaseView>,
     player: Single<(&mut Transform, &mut Player)>,
     mut overlay: Query<&mut Visibility, With<super::DebugOverlay>>,
     mut menu: ResMut<OpenMenu>,
@@ -258,10 +263,10 @@ fn auto_capture(
     let wanted = view.play_state();
     if *state.get() != wanted {
         if wanted == PlayState::Menu {
-            *menu = if matches!(view, View::Map) {
-                OpenMenu::Map
-            } else {
-                OpenMenu::Build
+            *menu = match view {
+                View::Map => OpenMenu::Map,
+                View::Technology => OpenMenu::Technology,
+                _ => OpenMenu::Build,
             };
         }
         next.set(wanted);
@@ -271,7 +276,13 @@ fn auto_capture(
     player.mode = MoveMode::Fly;
     // La recherche d'un biome est longue : une fois par vue suffit.
     if left == 0 || !matches!(view, View::Biome(..)) {
-        *transform = camera_for(view, &terrain, &buildings, transform.translation);
+        *transform = camera_for(
+            view,
+            &terrain,
+            &buildings,
+            showcase.0,
+            transform.translation,
+        );
     }
 
     if left == 0 {
@@ -357,7 +368,15 @@ impl std::fmt::Display for FrameStats {
 }
 
 /// Position et visée de la caméra pour une vue.
-fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Vec3) -> Transform {
+/// `showcase` : point de vue de l'usine vitrine (œil, centre), qui remplace le barycentre
+/// des bâtiments (ses lignes partent loin).
+fn camera_for(
+    view: View,
+    terrain: &Terrain,
+    buildings: &Buildings,
+    showcase: Option<(Vec3, Vec3)>,
+    fallback: Vec3,
+) -> Transform {
     let field = &terrain.0;
     let ground = |x: f32, z: f32| field.height_at(x, z).max(0.0);
     if let View::Biome(biome, high) = view {
@@ -369,6 +388,23 @@ fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Ve
         let away = Vec3::new(x - home.0, 0.0, z - home.1).normalize_or(Vec3::X);
         let target = eye + away * 100.0 - Vec3::Y * if high { 22.0 } else { 2.0 };
         return Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    }
+    if let Some((eye, center)) = showcase {
+        match view {
+            View::Factory
+            | View::Pause
+            | View::BuildMenu
+            | View::Options
+            | View::Map
+            | View::Technology => {
+                return Transform::from_translation(eye).looking_at(center, Vec3::Y);
+            }
+            View::Detail => {
+                let eye = center + Vec3::new(9.0, 6.0, -8.0);
+                return Transform::from_translation(eye).looking_at(center, Vec3::Y);
+            }
+            View::Landscape | View::Biome(..) => {}
+        }
     }
     let placed: Vec<Vec3> = buildings
         .0
@@ -382,9 +418,12 @@ fn camera_for(view: View, terrain: &Terrain, buildings: &Buildings, fallback: Ve
     };
 
     let (offset, height, look_up) = match view {
-        View::Factory | View::Pause | View::BuildMenu | View::Options | View::Map => {
-            (Vec3::new(16.0, 0.0, 16.0), 11.0, 0.5)
-        }
+        View::Factory
+        | View::Pause
+        | View::BuildMenu
+        | View::Options
+        | View::Map
+        | View::Technology => (Vec3::new(16.0, 0.0, 16.0), 11.0, 0.5),
         View::Detail => (Vec3::new(7.0, 0.0, -6.0), 3.2, 1.2),
         View::Landscape => (Vec3::new(-120.0, 0.0, -150.0), 70.0, 0.0),
         View::Biome(..) => unreachable!("traité plus haut"),

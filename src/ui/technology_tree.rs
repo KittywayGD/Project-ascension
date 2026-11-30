@@ -1,4 +1,5 @@
-//! Graphe des recherches : profondeur calculée depuis les prérequis, filières en colonnes.
+//! Graphe des recherches de `technologies.json` : une rangée par profondeur de prérequis,
+//! chaque rangée ordonnée d'après la position des parents pour limiter les croisements.
 use super::*;
 use crate::simulation::tech::TechId;
 use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
@@ -29,26 +30,64 @@ pub(super) enum Label {
     State(TechId),
 }
 
-fn column(id: TechId) -> u8 {
-    use TechId::*;
-    match id {
-        Stoneworks | CarbonChemistry | Crushing => 0,
-        Logistics | Mechanical | Steelworks | OilProspecting | PolymerChemistry | EnergyStorage => {
-            1
+/// Profondeur d'une recherche : 0 sans parent, sinon un de plus que son parent le plus
+/// profond.
+fn ranks() -> Vec<usize> {
+    fn visit(id: TechId, memo: &mut Vec<Option<usize>>) -> usize {
+        if let Some(rank) = memo[id.index()] {
+            return rank;
         }
-        Foundation | Assembly | Electronics | FusionEngineering | QuantumComputing => 2,
-        CopperWorks | CoalPower | GoldMetallurgy | AdvancedElectronics | UraniumEnrichment
-        | NuclearEngineering => 3,
+        let rank = tech::technology(id)
+            .parents
+            .iter()
+            .map(|&p| visit(p, memo) + 1)
+            .max()
+            .unwrap_or(0);
+        memo[id.index()] = Some(rank);
+        rank
     }
+    let mut memo = vec![None; tech::technology_count()];
+    tech::technologies()
+        .map(|id| visit(id, &mut memo))
+        .collect()
 }
 
-fn rank(id: TechId) -> u8 {
-    tech::technology(id)
-        .parents
-        .iter()
-        .map(|&p| rank(p) + 1)
-        .max()
-        .unwrap_or(0)
+/// Position de chaque carte (coin haut gauche) et largeur du canevas. Rangée par rangée,
+/// les cartes sont triées par position moyenne de leurs parents, puis centrées.
+fn layout() -> (HashMap<TechId, Vec2>, f32) {
+    let ranks = ranks();
+    let depth = ranks.iter().copied().max().unwrap_or(0);
+    let mut rows: Vec<Vec<TechId>> = vec![Vec::new(); depth + 1];
+    for id in tech::technologies() {
+        rows[ranks[id.index()]].push(id);
+    }
+    let widest = rows.iter().map(Vec::len).max().unwrap_or(1);
+    let canvas_w = 2. * MARGIN + (widest - 1) as f32 * STEP_X + WIDTH;
+    let mut points: HashMap<TechId, Vec2> = HashMap::new();
+    for (rank, row) in rows.iter_mut().enumerate() {
+        let center = |id: &TechId| {
+            let parents = &tech::technology(*id).parents;
+            if parents.is_empty() {
+                return f32::MAX;
+            }
+            parents.iter().map(|p| points[p].x).sum::<f32>() / parents.len() as f32
+        };
+        row.sort_by(|a, b| center(a).total_cmp(&center(b)));
+        let left = MARGIN + (widest - row.len()) as f32 * STEP_X * 0.5;
+        for (col, &id) in row.iter().enumerate() {
+            points.insert(
+                id,
+                Vec2::new(left + col as f32 * STEP_X, 12. + rank as f32 * STEP_Y),
+            );
+        }
+    }
+    (points, canvas_w)
+}
+
+/// Décalage propre à une recherche, pour que les traits qui partent d'une même rangée ne
+/// se superposent pas.
+fn lane(id: TechId) -> f32 {
+    (id.index() % 7) as f32
 }
 
 fn rect(x: f32, y: f32, w: f32, h: f32) -> Node {
@@ -73,24 +112,16 @@ pub(super) fn spawn(panel: &mut ChildSpawnerCommands) {
             header.spawn(text("Arbre technologique", 24., Color::WHITE));
             header.spawn((Label::Count, text("", 16., ACCENT)));
         });
-    let points: HashMap<_, _> = TECHNOLOGIES
-        .iter()
-        .map(|t| {
-            (
-                t.id,
-                Vec2::new(
-                    MARGIN + f32::from(column(t.id)) * STEP_X,
-                    12. + f32::from(rank(t.id)) * STEP_Y,
-                ),
-            )
-        })
-        .collect();
-    let canvas_w = 2. * MARGIN + 3. * STEP_X + WIDTH;
+    let (points, canvas_w) = layout();
+    let ranks = ranks();
+    let first = tech::technologies()
+        .next()
+        .expect("le catalogue a des recherches");
     let canvas_h = points.values().map(|p| p.y).fold(0., f32::max) + HEIGHT + 14.;
     panel
         .spawn((
             Board {
-                selected: TechId::Foundation,
+                selected: first,
                 drawn: None,
             },
             Node {
@@ -112,20 +143,21 @@ pub(super) fn spawn(panel: &mut ChildSpawnerCommands) {
                 })
                 .with_children(|canvas| {
                     let mut long_edges = 0;
-                    for t in &TECHNOLOGIES {
-                        let end = points[&t.id];
+                    for id in tech::technologies() {
+                        let t = tech::technology(id);
+                        let end = points[&id];
                         for (i, &p) in t.parents.iter().enumerate() {
                             let start = points[&p];
                             let from = start + Vec2::new(WIDTH * 0.5, HEIGHT);
                             let to = end
                                 + Vec2::X * (WIDTH * (i + 1) as f32 / (t.parents.len() + 1) as f32);
-                            let exit_y = from.y + 10. + 7. * f32::from(column(p));
-                            let entry_y = to.y - 8. - 4. * f32::from(column(t.id)) - 3. * i as f32;
-                            let via_x = if rank(t.id) > rank(p) + 1 {
+                            let exit_y = from.y + 10. + 7. * lane(p);
+                            let entry_y = to.y - 8. - 4. * lane(id) - 3. * i as f32;
+                            let via_x = if ranks[id.index()] > ranks[p.index()] + 1 {
                                 // Les longues dépendances contournent les rangées intermédiaires.
                                 long_edges += 1;
-                                let inset = 5. * long_edges as f32;
-                                if column(p) < 2 {
+                                let inset = 5. * (long_edges % 9 + 1) as f32;
+                                if from.x < canvas_w * 0.5 {
                                     inset
                                 } else {
                                     canvas_w - inset
@@ -149,25 +181,26 @@ pub(super) fn spawn(panel: &mut ChildSpawnerCommands) {
                                 let size = (a - b).abs().max(Vec2::splat(2.));
                                 let pos = (a + b - size) * 0.5;
                                 canvas.spawn((
-                                    Edge(p, t.id),
+                                    Edge(p, id),
                                     rect(pos.x, pos.y, size.x, size.y),
                                     BackgroundColor(TRACK),
                                     Pickable::IGNORE,
                                 ));
                             }
                             canvas.spawn((
-                                Edge(p, t.id),
+                                Edge(p, id),
                                 rect(to.x - 3., to.y - 5., 6., 5.),
                                 BackgroundColor(TRACK),
                                 Pickable::IGNORE,
                             ));
                         }
                     }
-                    for t in &TECHNOLOGIES {
-                        let p = points[&t.id];
+                    for id in tech::technologies() {
+                        let t = tech::technology(id);
+                        let p = points[&id];
                         canvas
                             .spawn((
-                                CardId(t.id),
+                                CardId(id),
                                 Button,
                                 Node {
                                     flex_direction: FlexDirection::Column,
@@ -183,10 +216,16 @@ pub(super) fn spawn(panel: &mut ChildSpawnerCommands) {
                             ))
                             .observe(select)
                             .with_children(|card| {
-                                card.spawn((text(t.branch, 12., MUTED), Pickable::IGNORE));
-                                card.spawn((text(t.name, 16., Color::WHITE), Pickable::IGNORE));
                                 card.spawn((
-                                    Label::State(t.id),
+                                    text(tech::chapter_label(id), 12., MUTED),
+                                    Pickable::IGNORE,
+                                ));
+                                card.spawn((
+                                    text(t.name.clone(), 16., Color::WHITE),
+                                    Pickable::IGNORE,
+                                ));
+                                card.spawn((
+                                    Label::State(id),
                                     text("", 12., ACCENT),
                                     Pickable::IGNORE,
                                 ));
@@ -258,44 +297,54 @@ pub(super) fn update(
         return;
     }
     board.drawn = Some(key);
-    let selected = tech::technology(board.selected);
-    let state = |id| tech::research_state(id, d, session.creative);
+    let selected = board.selected;
+    let selected_def = tech::technology(selected);
+    let states = tech::research_states(d, session.creative);
+    let state = |id: TechId| states[id.index()];
     for (card, mut border, mut bg) in &mut cards {
         let color = match state(card.0) {
             ResearchState::Complete => ACCENT,
             ResearchState::Available => PRICE_TEXT,
             ResearchState::Locked => TRACK,
         };
-        let active = card.0 == selected.id;
+        let active = card.0 == selected;
         border.set_all(if active { Color::WHITE } else { color });
         bg.0 = if active { CARD_HOVER } else { CARD_IDLE };
     }
     for (edge, mut bg, mut z) in &mut edges {
-        bg.0 = if edge.1 == selected.id {
+        bg.0 = if edge.1 == selected {
             GOLD
-        } else if edge.0 == selected.id {
+        } else if edge.0 == selected {
             ACCENT
         } else {
             TRACK
         };
-        z.0 = i32::from(edge.1 == selected.id || edge.0 == selected.id);
+        z.0 = i32::from(edge.1 == selected || edge.0 == selected);
     }
     for (label, mut value) in &mut labels {
         value.0 = match *label {
             Label::Count => format!(
                 "{} / {} recherches",
                 tech::technologies_completed(d, session.creative),
-                TECHNOLOGIES.len()
+                tech::technology_count()
             ),
             Label::State(id) => match state(id) {
                 ResearchState::Complete => "Recherché",
+                // Livraison d'un objet à venir, ou retour de fusée : impossible pour l'instant.
+                ResearchState::Available
+                    if !tech::technology(id).first_returns.is_empty()
+                        || tech::requirements(id).iter().any(|r| r.kind().is_none()) =>
+                {
+                    "Pas encore en jeu"
+                }
                 ResearchState::Available => "Disponible",
                 ResearchState::Locked => "Verrouillé",
             }
             .into(),
             Label::Detail => format!(
-                "{}   ·   {}\n{}\n{}",
-                selected.name,
+                "{}   ·   {}   ·   {}\n{}\n{}",
+                selected_def.name,
+                tech::chapter_label(selected),
                 technology_parents(selected),
                 technology_requirements(selected, d),
                 technology_unlocks(selected)

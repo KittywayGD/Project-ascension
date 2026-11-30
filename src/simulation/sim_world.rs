@@ -1418,6 +1418,26 @@ mod tests {
         assert_eq!(sim.deliveries().total(ItemKind::IronPlate), 10);
     }
 
+    /// Première recherche d'une partie normale : 5 minerais de fer livrés à la main, avant
+    /// d'avoir des convoyeurs.
+    #[test]
+    fn iron_ore_delivered_by_hand_completes_cartography() {
+        let (mut sim, ..) = powered_extractor();
+        let hub = sim.add_building(BuildingKind::Hub, 30.0, 0.0).unwrap();
+        let cartography = crate::catalog::get().tech_ix("Cartography").unwrap();
+        assert!(!super::super::tech::is_researched(
+            cartography,
+            sim.deliveries(),
+            false
+        ));
+        assert!(sim.deliver_by_hand(hub, ItemKind::IronOre, 5));
+        assert!(super::super::tech::is_researched(
+            cartography,
+            sim.deliveries(),
+            false
+        ));
+    }
+
     /// Test de charge (M7) : 250 unités complètes = 1 000 bâtiments + 250 convoyeurs.
     /// Lancer avec `cargo test --features dev stress -- --ignored --nocapture`.
     #[test]
