@@ -210,9 +210,8 @@ fn normalize(text: &str) -> String {
 /// (`plaque_de_fer`).
 fn parse_item(text: &str) -> Result<ItemKind, String> {
     let wanted = normalize(text);
-    ItemKind::ALL
-        .into_iter()
-        .find(|kind| normalize(&format!("{kind:?}")) == wanted || normalize(kind.name()) == wanted)
+    ItemKind::all()
+        .find(|kind| normalize(kind.id()) == wanted || normalize(kind.name()) == wanted)
         .ok_or(format!("objet inconnu : « {text} » (/items pour la liste)"))
 }
 
@@ -479,7 +478,8 @@ impl CommandContext<'_, '_> {
                 vec![format!("{} : x {x:.0} · z {z:.0}", wanted.name())]
             }
             Command::Give { item, amount } => {
-                let kinds: Vec<ItemKind> = item.map_or(ItemKind::ALL.to_vec(), |k| vec![k]);
+                let kinds: Vec<ItemKind> =
+                    item.map_or_else(|| ItemKind::all().collect(), |k| vec![k]);
                 let given: Vec<String> = kinds
                     .into_iter()
                     .map(|kind| (kind, self.inventory.0.add(kind, amount)))
@@ -492,14 +492,11 @@ impl CommandContext<'_, '_> {
                     vec![given.join(", ")]
                 }
             }
-            Command::Items => ItemKind::ALL
+            Command::Items => ItemKind::all()
+                .map(ItemKind::id)
+                .collect::<Vec<_>>()
                 .chunks(6)
-                .map(|row| {
-                    row.iter()
-                        .map(|k| format!("{k:?}"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
+                .map(|row| row.join(", "))
                 .collect(),
             Command::Clear => {
                 self.inventory.0 = Inventory::new(INVENTORY_SLOTS);
@@ -735,8 +732,8 @@ mod tests {
 
     #[test]
     fn every_item_can_be_named_by_its_code() {
-        for kind in ItemKind::ALL {
-            assert_eq!(parse_item(&format!("{kind:?}")), Ok(kind));
+        for kind in ItemKind::all() {
+            assert_eq!(parse_item(kind.id()), Ok(kind));
         }
     }
 

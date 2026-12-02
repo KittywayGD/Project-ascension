@@ -3,55 +3,74 @@
 //! Invariant central : **conservation des objets**. Un transfert retire exactement ce
 //! qu'il ajoute, jamais plus que la place disponible ; rien n'est dupliqué ni perdu.
 
-use crate::world::deposits::ResourceKind;
-use serde::{Deserialize, Serialize};
+use std::fmt;
 
-/// Objets transportables : ressources extraites, métaux fondus et composants fabriqués.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum ItemKind {
-    IronOre,
-    CopperOre,
-    GoldOre,
-    Stone,
-    Coal,
-    CrudeOil,
-    UraniumOre,
-    IronPlate,
-    CopperPlate,
-    GoldPlate,
-    StoneBrick,
-    Carbon,
-    SteelPlate,
-    Plastic,
-    UraniumPlate,
-    UraniumFuelRod,
-    NuclearCore,
-    FusionCore,
-    QuantumProcessor,
-    IronGear,
-    CopperWire,
-    Circuit,
-    AdvancedCircuit,
-    Battery,
-    PowerCell,
-    CrushedIronOre,
-    CrushedCopperOre,
-    IronRod,
-    ElectricMotor,
-    Biomass,
-    Quartz,
-    Limestone,
-    Clay,
-    Bauxite,
-    Cassiterite,
-    RockSalt,
-    FlakeGraphite,
-    Magnesite,
+use crate::catalog::game;
+use crate::catalog::named::{self, Named, core_ids};
+use crate::world::deposits::ResourceKind;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// Objets transportables : tous ceux du catalogue qui voyagent sur tapis. Le code en nomme
+/// quelques-uns (`ItemKind::IronPlate`) ; les autres n'existent que dans les données.
+/// Voir [`crate::catalog::named`] : les sauvegardes écrivent l'identifiant du catalogue.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ItemKind(pub(crate) u16);
+
+// L'ordre fixe les numéros, donc l'ordre de tri : ajouter à la fin.
+core_ids! { ItemKind:
+    IronOre, CopperOre, GoldOre, Stone, Coal, CrudeOil, UraniumOre, IronPlate, CopperPlate,
+    GoldPlate, StoneBrick, Carbon, SteelPlate, Plastic, UraniumPlate, UraniumFuelRod,
+    NuclearCore, FusionCore, QuantumProcessor, IronGear, CopperWire, Circuit, AdvancedCircuit,
+    Battery, PowerCell, CrushedIronOre, CrushedCopperOre, IronRod, ElectricMotor, Biomass,
+    Quartz, Limestone, Clay, Bauxite, Cassiterite, RockSalt, FlakeGraphite, Magnesite,
+}
+
+impl Named for ItemKind {
+    const TYPE: &'static str = "ItemKind";
+
+    fn number(self) -> u16 {
+        self.0
+    }
+
+    fn id(self) -> &'static str {
+        // Les objets nommés par le code ne lisent pas le catalogue : le contrôle de
+        // chargement peut les afficher avant qu'il soit installé.
+        match Self::CORE_IDS.get(usize::from(self.0)) {
+            Some(id) => id,
+            None => game::item_id(self),
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        game::item_by_id(id)
+    }
+
+    fn ids() -> &'static [&'static str] {
+        game::item_ids()
+    }
+}
+
+impl fmt::Debug for ItemKind {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(self.id())
+    }
+}
+
+impl Serialize for ItemKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        named::serialize(*self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ItemKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        named::deserialize(deserializer)
+    }
 }
 
 impl ItemKind {
-    /// Tous les objets, dans un ordre fixe (affichage des totaux).
-    pub const ALL: [ItemKind; 38] = [
+    /// Objets nommés par le code, dans leur ordre d'affichage.
+    pub(crate) const CORE_DISPLAY: [ItemKind; 38] = [
         ItemKind::Biomass,
         ItemKind::IronOre,
         ItemKind::CopperOre,
@@ -91,6 +110,27 @@ impl ItemKind {
         ItemKind::Battery,
         ItemKind::PowerCell,
     ];
+
+    /// Tous les objets du jeu, dans un ordre fixe (affichage des totaux) : ceux que le
+    /// code nomme d'abord, puis le reste du catalogue.
+    pub fn all() -> impl Iterator<Item = ItemKind> {
+        game::all_items().iter().copied()
+    }
+
+    /// Identifiant du catalogue, aussi écrit dans les sauvegardes.
+    pub fn id(self) -> &'static str {
+        Named::id(self)
+    }
+
+    /// Couleur (sRGB) d'un objet qui n'en a pas de choisie : stable, tirée de son identifiant.
+    pub fn generated_rgb(self) -> [f32; 3] {
+        // FNV-1a : indépendant du numéro, qui peut changer quand le catalogue grandit.
+        let hash = self.id().bytes().fold(0x811c_9dc5_u32, |h, b| {
+            (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+        });
+        let channel = |shift: u32| 0.30 + ((hash >> shift) & 0xff) as f32 / 255.0 * 0.55;
+        [channel(0), channel(8), channel(16)]
+    }
 
     /// Minerai extrait d'un gisement de cette ressource.
     pub fn ore_of(resource: ResourceKind) -> Self {
@@ -153,6 +193,7 @@ impl ItemKind {
             ItemKind::RockSalt => "sel gemme",
             ItemKind::FlakeGraphite => "graphite en paillettes",
             ItemKind::Magnesite => "magnésite",
+            _ => game::item_name(self),
         }
     }
 
@@ -203,6 +244,8 @@ impl ItemKind {
                 "lots de graphite en paillettes",
             ),
             ItemKind::Magnesite => ("magnésite", "magnésites"),
+            // Pluriel et genre inconnus : une tournure qui s'en passe.
+            _ => return format!("{count} × {}", self.name()),
         };
         format!("{count} {}", if count > 1 { plural } else { singular })
     }
@@ -277,6 +320,7 @@ impl ItemKind {
             ItemKind::RockSalt => "Sel",
             ItemKind::FlakeGraphite => "Graph.",
             ItemKind::Magnesite => "Magn.",
+            _ => game::item_symbol(self),
         }
     }
 

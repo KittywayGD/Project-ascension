@@ -37,6 +37,7 @@ Texte **RON** lisible, versionné :
 - Les **réseaux électriques** ne sont pas stockés : ils sont recalculés au chargement (`SimWorld::after_load`).
 - La **progression de l'arbre techno** se déduit des livraisons du hub : rien à stocker en plus.
 - Tout est indexé par des **identifiants stables** (`BuildingId`, `RockId`, `DepositId`, `PlantId`), jamais par des entités Bevy.
+- Les **objets** et les **recettes** sont écrits sous leur identifiant de catalogue (`IronPlate`, `Gear`), comme des variantes d’enum RON (`src/catalog/named.rs`). Leurs numéros en mémoire ne sont jamais enregistrés. Renommer ou supprimer un identifiant du catalogue rend illisibles les parties qui l’emploient : il faut alors une migration.
 
 ## Sûreté
 

@@ -79,10 +79,7 @@ fn grants() -> &'static HashMap<Unlock, TechId> {
             }
             for &r in &u.recipes {
                 let rid = &c.recipe(r).id;
-                if let Some(recipe) = CraftRecipe::ALL
-                    .into_iter()
-                    .find(|recipe| format!("{recipe:?}") == *rid)
-                {
+                if let Some(recipe) = catalog::game::craft_by_id(rid) {
                     map.insert(Unlock::Recipe(recipe), id);
                 }
             }
@@ -113,7 +110,7 @@ pub struct Delivery {
 }
 
 impl Delivery {
-    /// L'objet du jeu (`None` : objet d'un chapitre pas encore en jeu).
+    /// L'objet du jeu (`None` : objet absent du jeu, comme un fluide).
     pub fn kind(self) -> Option<ItemKind> {
         catalog::game::item_kind(self.item)
     }
@@ -122,9 +119,14 @@ impl Delivery {
         self.kind().map_or(0, |kind| deliveries.total(kind))
     }
 
+    /// L'objet demandé peut-il être produit aujourd'hui ?
+    pub fn obtainable(self) -> bool {
+        self.kind().is_some_and(catalog::game::obtainable)
+    }
+
     /// « 40 plaques de cuivre », ou le nom du catalogue pour un objet à venir.
     pub fn quantity(self, count: u64) -> String {
-        match self.kind() {
+        match self.kind().filter(|_| self.obtainable()) {
             Some(kind) => kind.quantity(count.min(u64::from(u32::MAX)) as u32),
             None => format!(
                 "{count} × {} (pas encore en jeu)",
@@ -183,9 +185,7 @@ pub fn unlock_names(id: TechId) -> Vec<String> {
     }
     for &r in &u.recipes {
         let recipe = c.recipe(r);
-        let in_game = CraftRecipe::ALL
-            .into_iter()
-            .any(|k| format!("{k:?}") == recipe.id)
+        let in_game = catalog::game::craft_by_id(&recipe.id).is_some()
             || catalog::game::furnace_recipes().iter().any(|f| {
                 recipe
                     .inputs
@@ -289,7 +289,7 @@ pub fn next_goal(deliveries: &Deliveries) -> Option<TechId> {
         states[id.index()] == ResearchState::Available
             && !t.optional
             && t.first_returns.is_empty()
-            && requirements(id).iter().all(|r| r.kind().is_some())
+            && requirements(id).iter().all(|r| r.obtainable())
     };
     let playable = |id: TechId| unlock_names(id).iter().any(|n| !n.ends_with("(à venir)"));
     technologies()
@@ -464,9 +464,29 @@ mod tests {
         ));
     }
 
+    /// Des livraisons illimitées de tout ce qu'on peut produire.
+    fn everything_obtainable() -> Vec<(ItemKind, u64)> {
+        ItemKind::all()
+            .filter(|&k| catalog::game::obtainable(k))
+            .map(|k| (k, 1_000_000))
+            .collect()
+    }
+
+    /// Un objet peut exister en jeu sans qu'aucune machine actuelle ne le produise : il
+    /// reste annoncé « pas encore en jeu ».
+    #[test]
+    fn items_without_a_workshop_are_announced_as_later() {
+        let glass = requirements(id("ProcessChemistry"))
+            .into_iter()
+            .find(|r| r.kind().is_some_and(|k| k.id() == "ClearGlass"))
+            .expect("la chimie de procédé demande du verre clair");
+        assert!(!glass.obtainable());
+        assert!(glass.quantity(5).ends_with("(pas encore en jeu)"));
+    }
+
     #[test]
     fn the_creative_generator_never_unlocks_in_normal_mode() {
-        let everything: Vec<_> = ItemKind::ALL.iter().map(|&k| (k, 1_000_000)).collect();
+        let everything = everything_obtainable();
         let generator = Unlock::Building(BuildingKind::Generator);
         assert!(!is_unlocked(generator, &delivered(&everything), false));
         assert!(is_unlocked(generator, &Deliveries::default(), true));
@@ -503,7 +523,7 @@ mod tests {
     /// même avec des livraisons illimitées ; le mode créatif ouvre tout.
     #[test]
     fn later_chapters_wait_for_rocket_returns() {
-        let everything: Vec<_> = ItemKind::ALL.iter().map(|&k| (k, 1_000_000)).collect();
+        let everything = everything_obtainable();
         let d = delivered(&everything);
         assert!(is_researched(id("QuantumComputing"), &d, false));
         assert!(!is_researched(id("OrbitalRefining"), &d, false));
@@ -553,7 +573,7 @@ mod tests {
         for kind in ModuleKind::ALL {
             assert!(technology_for_unlock(Unlock::Module(kind)).is_some());
         }
-        for recipe in CraftRecipe::ALL {
+        for recipe in CraftRecipe::all() {
             assert!(technology_for_unlock(Unlock::Recipe(recipe)).is_some());
         }
     }
@@ -614,8 +634,7 @@ mod tests {
                 continue; // créatif seulement
             };
             for (item, _) in building_cost(kind) {
-                let made_by = CraftRecipe::ALL
-                    .into_iter()
+                let made_by = CraftRecipe::all()
                     .find(|r| r.output().0 == item)
                     .map(|r| technology_for_unlock(Unlock::Recipe(r)).unwrap());
                 if let Some(source) = made_by {

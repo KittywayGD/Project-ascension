@@ -12,11 +12,13 @@
 //!   `d × 1000 × 100`.
 
 use std::collections::VecDeque;
+use std::sync::OnceLock;
 
 use super::clock::TICK_RATE_HZ;
 use super::modules::MachineStats;
 use super::sim_world::BuildingKind;
 use crate::catalog::game;
+use crate::catalog::named::{self, Named, core_ids};
 use crate::inventory::{Inventory, ItemBuffer, ItemKind, MachineSlot};
 use crate::world::deposits::{DepositId, Purity, ResourceKind};
 use serde::{Deserialize, Serialize};
@@ -416,17 +418,26 @@ impl CrafterKind {
 
     /// Nombre d'entrées : autant que d'ingrédients dans sa plus grosse recette.
     pub fn inputs(self) -> usize {
-        self.recipes()
-            .map(|recipe| recipe.inputs().len())
-            .max()
-            .unwrap_or(1)
+        // Calculé une fois : la simulation le demande pour les prises des machines.
+        static INPUTS: OnceLock<[usize; 3]> = OnceLock::new();
+        INPUTS.get_or_init(|| {
+            [
+                CrafterKind::Assembler,
+                CrafterKind::Crusher,
+                CrafterKind::Mill,
+            ]
+            .map(|kind| {
+                kind.recipes()
+                    .map(|recipe| recipe.inputs().len())
+                    .max()
+                    .unwrap_or(1)
+            })
+        })[self as usize]
     }
 
     /// Recettes que cette machine sait faire, dans l'ordre d'affichage.
     pub fn recipes(self) -> impl Iterator<Item = CraftRecipe> {
-        CraftRecipe::ALL
-            .into_iter()
-            .filter(move |recipe| recipe.machine() == self)
+        CraftRecipe::all().filter(move |recipe| recipe.machine() == self)
     }
 }
 
@@ -445,32 +456,61 @@ pub struct RecipeDef {
 }
 
 /// Recette d'une machine à recettes, choisie par le joueur dans le panneau de la machine.
-/// Le nom des variantes est sauvegardé : ne pas les renommer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CraftRecipe {
-    Gear,
-    Wire,
-    Circuit,
-    StoneBrick,
-    Carbon,
-    SteelPlate,
-    Plastic,
-    AdvancedCircuit,
-    Battery,
-    UraniumFuelRod,
-    NuclearCore,
-    FusionCore,
-    QuantumProcessor,
-    PowerCell,
-    IronRod,
-    Motor,
-    CrushIron,
-    CrushCopper,
+/// Le code en nomme quelques-unes ; les autres n'existent que dans le catalogue. Les
+/// sauvegardes écrivent leur identifiant : ne pas le renommer.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CraftRecipe(pub(crate) u16);
+
+core_ids! { CraftRecipe:
+    Gear, Wire, Circuit, StoneBrick, Carbon, SteelPlate, Plastic, AdvancedCircuit, Battery,
+    UraniumFuelRod, NuclearCore, FusionCore, QuantumProcessor, PowerCell, IronRod, Motor,
+    CrushIron, CrushCopper,
+}
+
+impl Named for CraftRecipe {
+    const TYPE: &'static str = "CraftRecipe";
+
+    fn number(self) -> u16 {
+        self.0
+    }
+
+    fn id(self) -> &'static str {
+        match Self::CORE_IDS.get(usize::from(self.0)) {
+            Some(id) => id,
+            None => game::craft_id(self),
+        }
+    }
+
+    fn from_id(id: &str) -> Option<Self> {
+        game::craft_by_id(id)
+    }
+
+    fn ids() -> &'static [&'static str] {
+        game::craft_ids()
+    }
+}
+
+impl std::fmt::Debug for CraftRecipe {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(self.id())
+    }
+}
+
+impl Serialize for CraftRecipe {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        named::serialize(*self, serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for CraftRecipe {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        named::deserialize(deserializer)
+    }
 }
 
 impl CraftRecipe {
-    /// Ordre d'affichage dans les panneaux.
-    pub const ALL: [CraftRecipe; 18] = [
+    /// Recettes nommées par le code, dans leur ordre d'affichage.
+    pub(crate) const CORE_DISPLAY: [CraftRecipe; 18] = [
         CraftRecipe::CrushIron,
         CraftRecipe::CrushCopper,
         CraftRecipe::Wire,
@@ -490,6 +530,16 @@ impl CraftRecipe {
         CraftRecipe::QuantumProcessor,
         CraftRecipe::PowerCell,
     ];
+
+    /// Toutes les recettes du jeu, dans l'ordre d'affichage des panneaux.
+    pub fn all() -> impl Iterator<Item = CraftRecipe> {
+        game::all_recipes().iter().copied()
+    }
+
+    /// Identifiant du catalogue, aussi écrit dans les sauvegardes.
+    pub fn id(self) -> &'static str {
+        Named::id(self)
+    }
 
     /// Ingrédients, produit et durée, lus dans le catalogue sous le même identifiant.
     pub fn def(self) -> &'static RecipeDef {
@@ -1192,7 +1242,7 @@ mod tests {
 
     #[test]
     fn every_recipe_fits_its_machine() {
-        for recipe in CraftRecipe::ALL {
+        for recipe in CraftRecipe::all() {
             let inputs = recipe.inputs();
             assert!((1..=recipe.machine().inputs()).contains(&inputs.len()));
             assert!(recipe.machine().inputs() <= CRAFTER_MAX_INPUTS);
@@ -1206,7 +1256,7 @@ mod tests {
             assert!(recipe.output().1 <= CRAFTER_SLOT_CAPACITY);
         }
         assert_eq!(
-            CraftRecipe::ALL.len(),
+            CraftRecipe::all().count(),
             [
                 CrafterKind::Assembler,
                 CrafterKind::Crusher,

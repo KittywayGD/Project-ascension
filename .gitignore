@@ -19,5 +19,8 @@ perf.data*
 # Captures d'écran (F12, --screenshot)
 /screenshots/
 
+# Vidéos de démo
+/videos/
+
 # Blender : sauvegardes automatiques
 *.blend1

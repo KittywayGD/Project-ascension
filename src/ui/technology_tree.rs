@@ -333,7 +333,7 @@ pub(super) fn update(
                 // Livraison d'un objet à venir, ou retour de fusée : impossible pour l'instant.
                 ResearchState::Available
                     if !tech::technology(id).first_returns.is_empty()
-                        || tech::requirements(id).iter().any(|r| r.kind().is_none()) =>
+                        || tech::requirements(id).iter().any(|r| !r.obtainable()) =>
                 {
                     "Pas encore en jeu"
                 }

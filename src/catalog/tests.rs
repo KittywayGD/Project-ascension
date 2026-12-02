@@ -1,6 +1,8 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::inventory::ItemKind;
+use crate::simulation::production::{CraftRecipe, Crafter, FULL_POWER};
 
 /// Les fichiers livrés avec le jeu sont valides.
 #[test]
@@ -283,4 +285,74 @@ fn schema_version_and_tick_rate_are_checked() {
         &issues,
         "tick_rate_hz 30 alors que la simulation tourne à 20 Hz",
     );
+}
+
+// ---------------------------------------------------------------------------
+// Objets et recettes tirés des données
+// ---------------------------------------------------------------------------
+
+#[test]
+fn every_belt_item_and_workshop_recipe_is_in_game() {
+    let c = Catalog::embedded().unwrap();
+    let belt = c
+        .items
+        .iter()
+        .filter(|i| i.transport == Transport::Belt)
+        .count();
+    assert_eq!(ItemKind::all().count(), belt);
+    let workshop = c
+        .recipes
+        .iter()
+        .filter(|r| ["Assembler", "Crusher", "Mill"].contains(&c.building(r.machine).id.as_str()))
+        .filter(|r| {
+            r.inputs
+                .iter()
+                .chain([&r.output])
+                .all(|q| c.item(q.item).transport == Transport::Belt)
+        })
+        .count();
+    assert_eq!(CraftRecipe::all().count(), workshop);
+    assert!(workshop > CraftRecipe::CORE_IDS.len());
+}
+
+/// Le format des sauvegardes : l'identifiant du catalogue, écrit sans guillemets.
+#[test]
+fn items_and_recipes_are_saved_under_their_catalog_id() {
+    for kind in ItemKind::all() {
+        let text = ron::to_string(&kind).unwrap();
+        assert_eq!(text, kind.id());
+        assert_eq!(ron::from_str::<ItemKind>(&text).unwrap(), kind);
+    }
+    for recipe in CraftRecipe::all() {
+        let text = ron::to_string(&recipe).unwrap();
+        assert_eq!(text, recipe.id());
+        assert_eq!(ron::from_str::<CraftRecipe>(&text).unwrap(), recipe);
+    }
+    let error = ron::from_str::<ItemKind>("Unobtainium").unwrap_err();
+    assert!(error.to_string().contains("Unobtainium"), "{error}");
+    assert!(ron::from_str::<CraftRecipe>("Unobtainium").is_err());
+}
+
+/// Une recette que le code ne nomme pas tourne comme les autres, et se sauvegarde.
+#[test]
+fn a_recipe_only_known_from_the_data_can_be_crafted() {
+    let recipe = CraftRecipe::all()
+        .find(|r| !CraftRecipe::CORE_IDS.contains(&r.id()))
+        .unwrap();
+    let mut crafter = Crafter::new(recipe.machine());
+    assert!(crafter.set_recipe(recipe));
+    for &(kind, count) in recipe.inputs() {
+        assert_eq!(crafter.insert(kind, count), count);
+    }
+    for _ in 0..recipe.duration_ticks() {
+        crafter.step(FULL_POWER);
+    }
+    let (kind, count) = recipe.output();
+    assert_eq!(crafter.output().kind(), Some(kind));
+    assert_eq!(crafter.output().count(), count);
+
+    let saved = ron::to_string(&crafter).unwrap();
+    let loaded: Crafter = ron::from_str(&saved).unwrap();
+    assert_eq!(loaded.recipe(), Some(recipe));
+    assert_eq!(loaded.output().kind(), Some(kind));
 }

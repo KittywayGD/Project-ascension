@@ -1,5 +1,5 @@
 //! Usine vitrine (`--showcase`), en Rust pur : la plus propre possible, et qui fabrique
-//! **tous les objets fabricables** du jeu, du minerai au processeur quantique.
+//! les **29 objets fabricables d'origine** (ceux que le code nomme), du minerai au processeur quantique.
 //!
 //! - Une **plateforme** de fondations, d'un seul niveau, porte les machines alignées en
 //!   colonnes : le flux va toujours dans le même sens (`u`), les répartiteurs vivent entre
@@ -1560,7 +1560,7 @@ mod tests {
             ItemKind::Magnesite,
             ItemKind::Biomass,
         ];
-        ItemKind::ALL
+        ItemKind::CORE_DISPLAY
             .into_iter()
             .filter(|i| !catalog.contains(i))
             .collect()

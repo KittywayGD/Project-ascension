@@ -1380,8 +1380,17 @@ fn setup_assets(
         (ItemKind::Magnesite, Color::srgb(0.76, 0.88, 0.74)),
     ]
     .into_iter()
-    .map(|(kind, color)| (kind, plain(&mut materials, color)))
-    .collect();
+    .collect::<HashMap<_, _>>();
+    // Un matériau pour chaque objet du jeu : tous peuvent passer sur un tapis.
+    let item_materials = ItemKind::all()
+        .map(|kind| {
+            let color = item_materials.get(&kind).copied().unwrap_or_else(|| {
+                let [r, g, b] = kind.generated_rgb();
+                Color::srgb(r, g, b)
+            });
+            (kind, plain(&mut materials, color))
+        })
+        .collect();
 
     let mut load_model = |path: &'static str| {
         let (graph, clips) = AnimationGraph::from_clips([

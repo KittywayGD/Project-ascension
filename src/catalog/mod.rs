@@ -19,6 +19,7 @@
 mod checks;
 pub mod game;
 mod model;
+pub(crate) mod named;
 mod resolve;
 pub mod schema;
 

@@ -52,7 +52,7 @@ La scène pose, près du point d'apparition : extracteur sur le gisement de dép
 
 ### Usine vitrine (pour les vidéos)
 
-Une usine propre qui fabrique **tous les objets fabricables** du jeu, du minerai au processeur quantique (29 objets : tout sauf la biomasse et les minerais du catalogue, encore sans recette) :
+Une usine propre qui fabrique les **29 objets fabricables d’origine**, du minerai au processeur quantique (sans les recettes ajoutées depuis le catalogue) :
 
 ```bash
 cargo dev -- --seed 42 --showcase
@@ -138,11 +138,15 @@ Les objets, recettes, bâtiments, recherches, chapitres et routes sont décrits 
 
 Ce que le jeu en tire (`src/catalog/game.rs`) :
 
-- **Recettes** des machines (ingrédients, produit, durée) et du four, **coûts** de construction, **puissances** des machines et des générateurs, combustible, débit de l'extracteur, **kit de départ**.
+- **Objets** : tous ceux qui voyagent sur tapis. Les fluides en conduite ne sont pas encore en jeu.
+- **Recettes** de toutes celles du four, de l’assembleur, du broyeur et du laminoir qui n’emploient que ces objets. Une recette ajoutée au JSON pour l’une de ces machines apparaît au lancement suivant, sans toucher au code. Il lui faut, comme à toutes, une recherche qui l’accorde.
+- Toutes ne sont pas encore réalisables : certaines attendent un ingrédient d’un atelier à venir. Un objet qu’aucune chaîne en jeu ne produit reste annoncé « pas encore en jeu » dans l’arbre.
+- **Coûts** de construction, **puissances** des machines et des générateurs, combustible, débit de l'extracteur, **kit de départ**.
 - **Arbre de recherche** complet (U) : 49 recherches en 5 chapitres, parents, livraisons au hub, plans accordés. Les plans que le code ne sait pas encore faire (nouveaux ateliers, routes, plateforme, Stargate) sont marqués « à venir » ; les recherches qui demandent un objet pas encore en jeu ou un retour de fusée restent verrouillées.
-- Les identifiants Rust (`ItemKind`, `CraftRecipe`, `BuildingKind`) restent ceux des sauvegardes. Au lancement, le jeu vérifie que chacun existe dans le catalogue, sous le même nom.
+- **Les identifiants du catalogue font partie du format de sauvegarde** : renommer ou supprimer un objet ou une recette casse les parties qui l’emploient.
+- Le code nomme encore quelques objets et recettes (`ItemKind::IronPlate`, `CraftRecipe::Gear`) et les bâtiments (`BuildingKind`). Au lancement, le jeu vérifie que chacun existe dans le catalogue, sous le même nom.
 
-Restent en Rust : le générateur créatif, le prix du convoyeur au mètre, les modules (coûts, effets), l'énergie des combustibles, les noms accordés des objets (pluriels, genre, abréviations).
+Restent en Rust : le générateur créatif, le prix du convoyeur au mètre, les modules (coûts, effets), l'énergie des combustibles, les noms accordés, abréviations et couleurs des 38 objets d’origine. Les autres s’affichent sous la forme « 3 × nom », avec une abréviation et une couleur générées.
 
 ## Organisation
 

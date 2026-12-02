@@ -187,7 +187,7 @@ Les recettes verrouillées restent visibles dans le panneau, avec la recherche q
 
 ## Objets et inventaire (`src/inventory.rs`)
 
-- Les **ressources** (`ResourceKind`) sont le fer, le cuivre, l'or, la pierre, le charbon, le pétrole et l'uranium ; les **objets** (`ItemKind`) sont ce qu'on transporte. Les extracteurs produisent les matières brutes, le broyeur double le minerai, le four fond les minerais métalliques, le laminoir et l'assembleur fabriquent les composants.
+- Les **ressources** (`ResourceKind`) sont le fer, le cuivre, l'or, la pierre, le charbon, le pétrole et l'uranium ; les **objets** (`ItemKind`, tous les solides du catalogue) sont ce qu'on transporte. Les extracteurs produisent les matières brutes, le broyeur double le minerai, le four fond les minerais métalliques, le laminoir et l'assembleur fabriquent les composants.
 - L'inventaire du joueur a 27 cases, avec des piles de 100. Un ajout complète d'abord les piles existantes, puis remplit les cases vides dans l'ordre.
 - **Conservation** : `transfer` retire de la machine exactement ce qu'il ajoute à l'inventaire, jamais plus que la place libre. Le reste attend dans la machine.
 - **Menu ouvert** (Tab, ou E sur un extracteur) : la souris est libre et le joueur immobile, mais la simulation **continue**. Seule la pause (Échap) la fige.

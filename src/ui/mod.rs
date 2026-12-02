@@ -11,6 +11,7 @@ mod technology_tree;
 
 pub use screens::ScreensPlugin;
 
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::picking::Pickable;
 use bevy::picking::events::{PointerDragDrop, PointerDragEnd, PointerDragStart};
 use bevy::picking::hover::Hovered;
@@ -194,6 +195,10 @@ struct BuildTab(BuildCategory);
 #[derive(Resource, Debug, Default)]
 struct RebuildMenu(bool);
 
+/// Zone défilante des recettes d'une machine.
+#[derive(Component)]
+struct RecipeList;
+
 /// Carte du menu de construction (fond différent des boutons).
 #[derive(Component)]
 pub(crate) struct Card;
@@ -250,6 +255,7 @@ impl Plugin for MenuPlugin {
                     update_menu,
                     technology_tree::update,
                     technology_tree::scroll,
+                    scroll_recipes,
                     map::update,
                     follow_cursor,
                 )
@@ -456,13 +462,22 @@ fn spawn_menu(
     tab: Res<BuildTab>,
     session: Res<GameSession>,
 ) {
-    spawn_menu_ui(&mut commands, *menu, &sim, &build, tab.0, session.creative);
+    spawn_menu_ui(
+        &mut commands,
+        *menu,
+        &sim,
+        &build,
+        tab.0,
+        session.creative,
+        0.0,
+    );
 }
 
 /// Reconstruit le menu ouvert (la liste des modules a changé).
 fn rebuild_menu(
     mut rebuild: ResMut<RebuildMenu>,
     roots: Query<Entity, With<MenuRoot>>,
+    recipe_list: Query<&ScrollPosition, With<RecipeList>>,
     mut commands: Commands,
     menu: Res<OpenMenu>,
     sim: Res<Simulation>,
@@ -473,10 +488,45 @@ fn rebuild_menu(
     if !std::mem::take(&mut rebuild.0) {
         return;
     }
+    // La liste des recettes reste où le joueur l'a laissée.
+    let recipe_scroll = recipe_list.iter().next().map_or(0.0, |p| p.0.y);
     for root in &roots {
         commands.entity(root).despawn();
     }
-    spawn_menu_ui(&mut commands, *menu, &sim, &build, tab.0, session.creative);
+    spawn_menu_ui(
+        &mut commands,
+        *menu,
+        &sim,
+        &build,
+        tab.0,
+        session.creative,
+        recipe_scroll,
+    );
+}
+
+/// Molette sur la liste des recettes (l'assembleur en a plus que l'écran n'en montre).
+fn scroll_recipes(
+    mut wheel: MessageReader<MouseWheel>,
+    mut view: Query<(&mut ScrollPosition, &ComputedNode), With<RecipeList>>,
+) {
+    let delta: f32 = wheel
+        .read()
+        .map(|e| {
+            let step = if e.unit == MouseScrollUnit::Line {
+                42.0
+            } else {
+                1.0
+            };
+            -e.y * step
+        })
+        .sum();
+    let Ok((mut position, node)) = view.single_mut() else {
+        return;
+    };
+    if delta != 0.0 {
+        let max = ((node.content_size().y - node.size().y) * node.inverse_scale_factor()).max(0.0);
+        position.0.y = (position.0.y + delta).clamp(0.0, max);
+    }
 }
 
 /// Touches 1 à 5 : onglets du menu de construction.
@@ -515,6 +565,7 @@ fn spawn_menu_ui(
     build: &BuildMode,
     tab: BuildCategory,
     creative: bool,
+    recipe_scroll: f32,
 ) {
     let kind = match menu {
         OpenMenu::Machine(id) => sim.world.building(id).map(|b| b.machine.kind()),
@@ -597,6 +648,7 @@ fn spawn_menu_ui(
                         recipe,
                         sim.world.deliveries(),
                         creative,
+                        recipe_scroll,
                     );
                 }
                 panel.spawn((InventoryTitle, text("Inventaire", 18.0, Color::WHITE)));
@@ -823,6 +875,7 @@ fn spawn_machine_section(
     recipe: Option<CraftRecipe>,
     deliveries: &crate::simulation::hub::Deliveries,
     creative: bool,
+    recipe_scroll: f32,
 ) {
     panel.spawn((MachineInfo, text("", 16.0, Color::WHITE)));
     if kind.module_slots() > 0 {
@@ -862,24 +915,50 @@ fn spawn_machine_section(
             });
         }
         BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
-            panel
-                .spawn(Node {
-                    display: Display::Grid,
-                    grid_template_columns: RepeatedGridTrack::px(4, 142.0),
-                    row_gap: Val::Px(5.0),
-                    column_gap: Val::Px(5.0),
-                    ..default()
+            // Les recettes débloquées d'abord, chacun des deux groupes dans l'ordre du jeu.
+            let mut choices: Vec<(CraftRecipe, bool)> = kind
+                .crafter()
+                .into_iter()
+                .flat_map(|c| c.recipes())
+                .map(|r| {
+                    let unlocked = tech::is_unlocked(Unlock::Recipe(r), deliveries, creative);
+                    (r, unlocked)
                 })
-                .with_children(|r| {
-                    r.spawn(text("Recette", 15.0, MUTED));
-                    for choice in kind.crafter().into_iter().flat_map(|c| c.recipes()) {
-                        spawn_recipe_option(
-                            r,
-                            choice,
-                            recipe == Some(choice),
-                            tech::is_unlocked(Unlock::Recipe(choice), deliveries, creative),
-                        );
-                    }
+                .collect();
+            choices.sort_by_key(|&(_, unlocked)| !unlocked);
+            panel
+                .spawn((
+                    RecipeList,
+                    ScrollPosition(Vec2::new(0.0, recipe_scroll)),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        max_height: Val::Vh(24.0),
+                        overflow: Overflow::scroll_y(),
+                        ..default()
+                    },
+                ))
+                .with_children(|viewport| {
+                    viewport
+                        .spawn(Node {
+                            display: Display::Grid,
+                            grid_template_columns: RepeatedGridTrack::px(4, 142.0),
+                            row_gap: Val::Px(5.0),
+                            column_gap: Val::Px(5.0),
+                            flex_shrink: 0.0,
+                            ..default()
+                        })
+                        .with_children(|r| {
+                            // Au-delà de trois rangées, la liste défile.
+                            let title = if choices.len() > 11 {
+                                "Recette\n(molette : défiler)"
+                            } else {
+                                "Recette"
+                            };
+                            r.spawn(text(title, 15.0, MUTED));
+                            for (choice, unlocked) in choices {
+                                spawn_recipe_option(r, choice, recipe == Some(choice), unlocked);
+                            }
+                        });
                 });
             panel.spawn(row()).with_children(|r| match recipe {
                 None => {
@@ -1043,7 +1122,7 @@ fn on_button(
                 return;
             };
             let mut delivered = 0;
-            for kind in ItemKind::ALL {
+            for kind in ItemKind::all() {
                 let count = inventory.0.count(kind);
                 if count == 0 {
                     continue;
@@ -1421,6 +1500,10 @@ fn item_color(kind: ItemKind) -> Color {
         ItemKind::RockSalt => Color::srgb(0.95, 0.72, 0.70),
         ItemKind::FlakeGraphite => Color::srgb(0.33, 0.35, 0.42),
         ItemKind::Magnesite => Color::srgb(0.76, 0.88, 0.74),
+        _ => {
+            let [r, g, b] = kind.generated_rgb();
+            Color::srgb(r, g, b)
+        }
     }
 }
 
@@ -1685,7 +1768,7 @@ fn machine_info(world: &SimWorld, deposits: &Deposits, id: BuildingId) -> String
         }
         Machine::Storage(chest) => {
             let used = chest.slots().iter().flatten().count();
-            let total: u32 = ItemKind::ALL.iter().map(|k| chest.count(*k)).sum();
+            let total: u32 = ItemKind::all().map(|k| chest.count(k)).sum();
             format!(
                 "Coffre #{} — {total} objet(s) · {used}/{STORAGE_SLOTS} cases occupées\n\
                  Entrée à l'arrière (bloc bleu), sortie à l'avant (bloc jaune){belts}",
@@ -1694,8 +1777,7 @@ fn machine_info(world: &SimWorld, deposits: &Deposits, id: BuildingId) -> String
         }
         Machine::Hub => {
             let deliveries = world.deliveries();
-            let totals: Vec<String> = ItemKind::ALL
-                .into_iter()
+            let totals: Vec<String> = ItemKind::all()
                 .filter(|k| deliveries.total(*k) > 0)
                 .map(|k| k.quantity(deliveries.total(k) as u32))
                 .collect();
@@ -1875,8 +1957,7 @@ fn update_menu(
         } else if is_message {
             message.0.clone()
         } else if is_title {
-            let totals: Vec<String> = ItemKind::ALL
-                .into_iter()
+            let totals: Vec<String> = ItemKind::all()
                 .map(|kind| (kind, inventory.0.count(kind)))
                 .filter(|(_, count)| *count > 0)
                 .map(|(kind, count)| kind.quantity(count))
