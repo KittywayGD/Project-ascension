@@ -58,7 +58,23 @@ pub struct Showcase {
     pub center: Vec3,
     /// Point de vue d'ensemble (caméra, apparition du joueur).
     pub eye: Vec3,
+    /// Emplacement de la porte des étoiles (décor), au-delà de la fin de chaîne.
+    pub gate: Option<GateSite>,
 }
+
+/// Emplacement de la porte des étoiles : décor pur, absent des sauvegardes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GateSite {
+    /// Centre du dessus du socle.
+    pub base: Vec3,
+    /// Direction horizontale (unitaire) vers laquelle la porte regarde : la plateforme.
+    pub forward: Vec3,
+    /// Altitude du dessous du socle, sous le terrain le plus bas de l'emprise.
+    pub plinth_bottom: f32,
+}
+
+/// Demi-largeur (dans le plan de la porte) et demi-profondeur du socle, en mètres.
+pub const GATE_PLINTH_HALF: (f32, f32) = (8.5, 5.0);
 
 // --- Plan de la plateforme -----------------------------------------------------------
 
@@ -675,6 +691,72 @@ pub fn build_showcase(
     Ok(showcase)
 }
 
+/// Détruit les rochers qui touchent le rectangle monde donné (bornes x puis z).
+fn destroy_rocks_in(rocks: &mut RockField, (min_x, max_x): (f32, f32), (min_z, max_z): (f32, f32)) {
+    let doomed: Vec<_> = rocks
+        .near(
+            (min_x + max_x) / 2.0,
+            (min_z + max_z) / 2.0,
+            (max_x - min_x).max(max_z - min_z),
+        )
+        .filter(|r| {
+            let dx = (r.x - r.x.clamp(min_x, max_x)).abs();
+            let dz = (r.z - r.z.clamp(min_z, max_z)).abs();
+            dx.hypot(dz) < r.radius
+        })
+        .map(|r| r.id)
+        .collect();
+    for id in doomed {
+        rocks.destroy(id);
+    }
+}
+
+/// Cherche, au-delà de la fin de chaîne (+`u`), le terrain le plus plat où poser la porte
+/// des étoiles, face à la plateforme. Le socle masque ce qui reste de pente.
+fn find_gate_site(field: &HeightField, frame: Frame, rect: Rect, level: f32) -> Option<GateSite> {
+    const MIN_LAND_M: f32 = 2.5;
+    const MAX_RANGE_M: f32 = 2.5;
+    let ((ux, uz), (wx, wz)) = frame.axes();
+    let forward = Vec3::new(-ux as f32, 0.0, -uz as f32);
+    let (hw, hd) = GATE_PLINTH_HALF;
+    let w_mid = (rect.w0 + rect.w1) / 2;
+    let mut best: Option<(f32, GateSite)> = None;
+    for du in (26..=80).step_by(4) {
+        for dw in (-28..=28).step_by(4) {
+            let (cx, cz) = frame.world(rect.u1 + du, w_mid + dw);
+            let (mut low, mut high) = (f32::MAX, f32::MIN);
+            for i in -4..=4 {
+                for j in -2..=2 {
+                    // i le long du plan de la porte (w), j en profondeur (u).
+                    let (a, b) = (i as f32 * hw / 4.0, j as f32 * hd / 2.0);
+                    let x = cx + a * wx as f32 + b * ux as f32;
+                    let z = cz + a * wz as f32 + b * uz as f32;
+                    let h = field.height_at(x, z);
+                    low = low.min(h);
+                    high = high.max(h);
+                }
+            }
+            let range = high - low;
+            if low < MIN_LAND_M || range > MAX_RANGE_M {
+                continue;
+            }
+            // Plat d'abord, puis près de l'axe du flux et pas trop loin.
+            let score = range * 10.0 + dw.abs() as f32 * 0.1 + du as f32 * 0.05;
+            if best.is_none_or(|(s, _)| score < s) {
+                best = Some((
+                    score,
+                    GateSite {
+                        base: Vec3::new(cx, high.max(level) + 0.4, cz),
+                        forward,
+                        plinth_bottom: low - 1.5,
+                    },
+                ));
+            }
+        }
+    }
+    best.map(|(_, site)| site)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_at(
     field: &HeightField,
@@ -700,22 +782,7 @@ fn build_at(
         corners[0].1.min(corners[1].1),
         corners[0].1.max(corners[1].1),
     );
-    let doomed: Vec<_> = rocks
-        .near(
-            (min_x + max_x) / 2.0,
-            (min_z + max_z) / 2.0,
-            (max_x - min_x).max(max_z - min_z),
-        )
-        .filter(|r| {
-            let dx = (r.x - r.x.clamp(min_x, max_x)).abs();
-            let dz = (r.z - r.z.clamp(min_z, max_z)).abs();
-            dx.hypot(dz) < r.radius
-        })
-        .map(|r| r.id)
-        .collect();
-    for id in doomed {
-        rocks.destroy(id);
-    }
+    destroy_rocks_in(rocks, (min_x, max_x), (min_z, max_z));
 
     let mut b = Builder {
         field,
@@ -811,7 +878,9 @@ fn build_at(
                 }
             }
             (Inlet(resource), Machine::Storage(chest)) => {
-                chest.add(ItemKind::ore_of(*resource), CHEST_FILL);
+                if let Some(ore) = ItemKind::ore_of(*resource) {
+                    chest.add(ore, CHEST_FILL);
+                }
             }
             _ => {}
         }
@@ -891,13 +960,26 @@ fn build_at(
     // Vue d'ensemble : en retrait du coin de sortie, en hauteur.
     let (ex, ez) = frame.world(plan.rect.u1 + 22, plan.rect.w1 + 28);
     let eye = Vec3::new(ex, field.height_at(ex, ez).max(level) + 30.0, ez);
+    let buildings = b.sim.buildings().count();
+    let gate = find_gate_site(field, frame, plan.rect, level);
+    if let Some(site) = gate {
+        // Les rochers sous le socle sont détruits (les plantes, par l'appelant).
+        let (hw, hd) = GATE_PLINTH_HALF;
+        let reach = hw.max(hd) + 1.0;
+        destroy_rocks_in(
+            rocks,
+            (site.base.x - reach, site.base.x + reach),
+            (site.base.z - reach, site.base.z + reach),
+        );
+    }
     Ok(Showcase {
-        buildings: b.sim.buildings().count(),
+        buildings,
         conveyors,
         relays,
         line_m,
         center,
         eye,
+        gate,
     })
 }
 
@@ -1587,6 +1669,8 @@ mod tests {
         let showcase =
             build_showcase(&field, &deposits, &mut rocks, &mut sim, &mut placed, supply).unwrap();
         println!("{showcase:?}");
+        // Le décor de la porte des étoiles (vidéos) doit exister sur la graine 42.
+        assert!(showcase.gate.is_some(), "aucun site pour la porte");
         // Plan vu de dessus, pour vérifier la propreté (SHOWCASE_DUMP=fichier.json).
         if let Ok(path) = std::env::var("SHOWCASE_DUMP") {
             let buildings: Vec<String> = placed

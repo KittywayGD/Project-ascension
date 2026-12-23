@@ -136,6 +136,8 @@ pub struct RecipeDef {
 pub struct BuildingDef {
     pub id: String,
     pub name: String,
+    /// Rôle du bâtiment, en une phrase.
+    pub role: String,
     pub cost: Vec<Qty>,
     /// Puissance consommée en marche (0 si le bâtiment ne consomme rien).
     pub active_power_w: u64,
@@ -149,6 +151,22 @@ pub struct BuildingDef {
     pub tool_slots: u32,
     /// Débit d'un extracteur sur un gisement normal, en unités/minute.
     pub normal_units_per_min: Option<u32>,
+    /// Débit d'une pompe ou d'un compresseur, en litres ou mètres cubes normaux par minute.
+    pub fluid_per_min: Option<u32>,
+    /// Contenance d'un réservoir, dans l'unité de son fluide.
+    pub capacity_units: Option<u32>,
+    /// Longueur d'un tronçon de conduite payé par une pièce, en mètres.
+    pub segment_length_m: Option<u32>,
+    /// Durée d'un relevé de prospection à pleine alimentation, en ticks.
+    pub scan_ticks: Option<u32>,
+    /// Rayon d'un relevé de prospection, en mètres.
+    pub radius_m: Option<u32>,
+    /// Capacité d'un banc d'accumulateurs, en joules.
+    pub capacity_j: Option<u64>,
+    /// Puissance maximale en charge d'un banc d'accumulateurs, en watts.
+    pub charge_limit_w: Option<u64>,
+    /// Puissance maximale en décharge d'un banc d'accumulateurs, en watts.
+    pub discharge_limit_w: Option<u64>,
 }
 
 impl BuildingDef {

@@ -20,6 +20,7 @@ use crate::building::{Buildings, ShowcaseView};
 use crate::game::Screen;
 use crate::player::{MoveMode, Player};
 use crate::settings::OptionsOpen;
+use crate::simulation::Simulation;
 use crate::ui::OpenMenu;
 use crate::world::Terrain;
 use crate::world::biome::Biome;
@@ -40,9 +41,10 @@ const BENCH_FRAME_FACTOR: u32 = 4;
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct CaptureBench(pub bool);
 
-/// Chemin demandé par `--screenshot` ; `None` en partie normale.
+/// Chemin demandé par `--screenshot` ; `None` en partie normale. Puis les vues
+/// demandées par `--views` (vide : toutes).
 #[derive(Resource, Debug, Clone, Default)]
-pub struct CaptureRequest(pub Option<PathBuf>);
+pub struct CaptureRequest(pub Option<PathBuf>, pub Vec<String>);
 
 #[derive(Debug, Clone, Copy)]
 enum View {
@@ -60,10 +62,43 @@ enum View {
     Pause,
     /// Menu de construction (B) ouvert.
     BuildMenu,
+    /// Panneau d'une machine de fabrication (E), avec l'inventaire.
+    Machine,
+    /// Inventaire seul (Tab).
+    Inventory,
     /// Options ouvertes depuis le menu pause.
     Options,
     /// Dans un biome, à hauteur d'homme ou (`true`) en l'air.
     Biome(Biome, bool),
+    /// Porte des étoiles à cet instant de sa séquence (`None` : au repos), de face ou
+    /// (`true`) de trois quarts.
+    Gate(Option<f32>, bool),
+    /// Visite guidée (F2) à cet instant du rail.
+    Tour(f32),
+    /// Cadrage donné à une heure précise du cycle jour/nuit.
+    Hour(f32, Shot),
+}
+
+/// Cadrage d'une vue à une heure donnée.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Shot {
+    Landscape,
+    Detail,
+    /// Vers la lune (ou le soleil couchant), pour les étoiles et les couleurs du ciel.
+    Sky,
+    /// Porte des étoiles ouverte, de trois quarts.
+    Gate,
+}
+
+impl Shot {
+    /// Vue dont on emprunte la caméra.
+    fn base_view(self) -> View {
+        match self {
+            Shot::Landscape | Shot::Sky => View::Landscape,
+            Shot::Detail => View::Detail,
+            Shot::Gate => View::Gate(None, true),
+        }
+    }
 }
 
 impl View {
@@ -71,14 +106,22 @@ impl View {
     fn play_state(self) -> PlayState {
         match self {
             View::Pause | View::Options => PlayState::Paused,
-            View::BuildMenu | View::Map | View::Technology => PlayState::Menu,
-            View::Factory | View::Detail | View::Landscape | View::Biome(..) => PlayState::Running,
+            View::BuildMenu | View::Map | View::Technology | View::Machine | View::Inventory => {
+                PlayState::Menu
+            }
+            View::Factory
+            | View::Detail
+            | View::Landscape
+            | View::Biome(..)
+            | View::Gate(..)
+            | View::Tour(..)
+            | View::Hour(..) => PlayState::Running,
         }
     }
 }
 
 /// Vues à prendre : les vues fixes, puis celles des biomes s'il y en a.
-fn views(biomes: bool) -> Vec<(View, String)> {
+fn views(biomes: bool, gate: bool) -> Vec<(View, String)> {
     let mut views: Vec<(View, String)> = VIEWS
         .iter()
         .map(|&(view, suffix)| (view, suffix.to_string()))
@@ -93,19 +136,54 @@ fn views(biomes: bool) -> Vec<(View, String)> {
             views.push((View::Biome(biome, true), format!("biome-{name}-haut")));
         }
     }
+    if gate {
+        for t in [8.0, 14.0, 28.0, 40.0, 52.0, 58.0, 66.0, 72.0] {
+            views.push((View::Tour(t), format!("visite-{t:02.0}")));
+        }
+        use crate::stargate::{FIRST_S, OPEN_S, SEQUENCE_S, STEP_S};
+        for (view, name) in [
+            (View::Gate(None, false), "porte-repos"),
+            (View::Gate(Some(1.6), false), "porte-allumage"),
+            (
+                View::Gate(Some(FIRST_S + STEP_S * 4.5), false),
+                "porte-chevrons",
+            ),
+            (View::Gate(Some(OPEN_S + 1.0), true), "porte-eruption"),
+            (View::Gate(Some(SEQUENCE_S + 3.0), false), "porte-ouverte"),
+            (View::Gate(Some(SEQUENCE_S + 3.0), true), "porte-profil"),
+        ] {
+            views.push((view, name.to_string()));
+        }
+    }
+    // Le cycle jour/nuit : aube, midi, crépuscule, nuit (la caméra reste celle des autres vues).
+    for (hour, shot, name) in [
+        (12.0, Shot::Landscape, "midi"),
+        (5.8, Shot::Landscape, "aube"),
+        (18.2, Shot::Landscape, "crepuscule"),
+        (18.2, Shot::Sky, "crepuscule-ciel"),
+        (22.5, Shot::Landscape, "nuit"),
+        (22.5, Shot::Sky, "nuit-ciel"),
+        (22.5, Shot::Detail, "nuit-detail"),
+    ] {
+        views.push((View::Hour(hour, shot), name.to_string()));
+    }
+    if gate {
+        views.push((View::Hour(22.5, Shot::Gate), "nuit-porte".to_string()));
+    }
     views
 }
 
-const VIEWS: [(View, &str); 8] = [
+const VIEWS: [(View, &str); 10] = [
     (View::Factory, "usine"),
     (View::Detail, "detail"),
-    // Entre deux vues en jeu : le menu ouvert ne change qu'en entrant dans l'état Menu.
     (View::Technology, "technologies"),
     (View::Landscape, "paysage"),
     (View::Map, "carte"),
     (View::Pause, "pause"),
     (View::BuildMenu, "construction"),
     (View::Options, "options"),
+    (View::Machine, "machine"),
+    (View::Inventory, "inventaire"),
 ];
 
 /// Chemin demandé par `--title-screenshot`.
@@ -205,6 +283,14 @@ fn view_path(base: &Path, suffix: &str) -> PathBuf {
     base.with_file_name(format!("{stem}-{suffix}.{ext}"))
 }
 
+/// Ce que la capture fige : la porte des étoiles (emplacement et séquence) et l'heure.
+#[derive(bevy::ecs::system::SystemParam)]
+struct GateCapture<'w> {
+    site: Res<'w, crate::stargate::GateSiteRes>,
+    clock: ResMut<'w, crate::stargate::GateClock>,
+    day: ResMut<'w, crate::world::daynight::DayClock>,
+}
+
 fn auto_capture(
     request: Res<CaptureRequest>,
     mut run: ResMut<CaptureRun>,
@@ -213,12 +299,12 @@ fn auto_capture(
     terrain: Res<Terrain>,
     buildings: Res<Buildings>,
     showcase: Res<ShowcaseView>,
+    mut gate: GateCapture,
     player: Single<(&mut Transform, &mut Player)>,
     mut overlay: Query<&mut Visibility, With<super::DebugOverlay>>,
     mut menu: ResMut<OpenMenu>,
     mut options: ResMut<OptionsOpen>,
-    bench: Res<CaptureBench>,
-    time: Res<Time<Real>>,
+    (bench, time, sim): (Res<CaptureBench>, Res<Time<Real>>, Res<Simulation>),
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -229,7 +315,10 @@ fn auto_capture(
         *visibility = Visibility::Hidden;
     }
 
-    let views = views(terrain.0.config().biomes);
+    let mut views = views(terrain.0.config().biomes, gate.site.0.is_some());
+    if !request.1.is_empty() {
+        views.retain(|(_, suffix)| request.1.contains(suffix));
+    }
     if run.saved >= views.len() {
         exit.write(AppExit::Success);
         return;
@@ -261,17 +350,40 @@ fn auto_capture(
         options.0 = wants_options;
     }
     let wanted = view.play_state();
+    let wanted_menu = match view {
+        View::Map => OpenMenu::Map,
+        View::Technology => OpenMenu::Technology,
+        View::Machine => {
+            showcase_machine(&sim.world).map_or(OpenMenu::Inventory, OpenMenu::Machine)
+        }
+        View::Inventory => OpenMenu::Inventory,
+        _ => OpenMenu::Build,
+    };
     if *state.get() != wanted {
         if wanted == PlayState::Menu {
-            *menu = match view {
-                View::Map => OpenMenu::Map,
-                View::Technology => OpenMenu::Technology,
-                _ => OpenMenu::Build,
-            };
+            *menu = wanted_menu;
         }
         next.set(wanted);
+    } else if wanted == PlayState::Menu && *menu != wanted_menu {
+        // Deux menus de suite : le menu ne se reconstruit qu'en entrant dans l'état Menu,
+        // on en ressort donc une frame.
+        next.set(PlayState::Running);
     }
 
+    // La séquence de la porte est figée à l'instant de la vue.
+    gate.clock.0 = match view {
+        View::Gate(t, _) => t,
+        // La visite lance la porte à `GATE_AT_S`.
+        View::Tour(t) => (t >= crate::tour::GATE_AT_S).then_some(t - crate::tour::GATE_AT_S),
+        View::Hour(_, Shot::Gate) => Some(crate::stargate::SEQUENCE_S + 3.0),
+        _ => None,
+    };
+    // L'heure aussi : celle d'une nouvelle partie, sauf pour les vues du cycle.
+    let hour = match view {
+        View::Hour(hour, _) => hour,
+        _ => crate::world::daynight::START_HOUR,
+    };
+    gate.day.freeze_at(hour);
     let (mut transform, mut player) = player.into_inner();
     player.mode = MoveMode::Fly;
     // La recherche d'un biome est longue : une fois par vue suffit.
@@ -281,6 +393,7 @@ fn auto_capture(
             &terrain,
             &buildings,
             showcase.0,
+            gate.site.0,
             transform.translation,
         );
     }
@@ -314,6 +427,22 @@ fn auto_capture(
                 },
             );
     }
+}
+
+/// Machine à montrer dans la vue « machine » : une machine de fabrication qui a une
+/// recette (la plus chargée en entrées), sinon la première venue.
+fn showcase_machine(
+    world: &crate::simulation::sim_world::SimWorld,
+) -> Option<crate::simulation::sim_world::BuildingId> {
+    use crate::simulation::sim_world::Machine;
+    world
+        .buildings()
+        .filter_map(|(id, b)| match &b.machine {
+            Machine::Crafter(c) => Some((id, c.recipe().map_or(0, |r| r.inputs().len() + 1))),
+            _ => None,
+        })
+        .max_by_key(|&(id, inputs)| (inputs, std::cmp::Reverse(id.0)))
+        .map(|(id, _)| id)
 }
 
 /// Image entièrement noire : macOS ne dessine pas une fenêtre cachée (et les FPS mesurés
@@ -375,10 +504,46 @@ fn camera_for(
     terrain: &Terrain,
     buildings: &Buildings,
     showcase: Option<(Vec3, Vec3)>,
+    gate: Option<crate::showcase::GateSite>,
     fallback: Vec3,
 ) -> Transform {
+    if let View::Hour(hour, shot) = view {
+        let base = camera_for(
+            shot.base_view(),
+            terrain,
+            buildings,
+            showcase,
+            gate,
+            fallback,
+        );
+        if shot != Shot::Sky {
+            return base;
+        }
+        // Vers la lune si elle est levée, sinon vers le couchant.
+        let sun = crate::world::daynight::Daylight::at(hour).to_sun;
+        let toward = if sun.y < 0.0 { -sun } else { sun };
+        let toward = Vec3::new(toward.x, toward.y.clamp(0.2, 0.6), toward.z).normalize();
+        return Transform::from_translation(base.translation).looking_to(toward, Vec3::Y);
+    }
     let field = &terrain.0;
     let ground = |x: f32, z: f32| field.height_at(x, z).max(0.0);
+    if let (View::Tour(t), Some((eye, center)), Some(site)) = (view, showcase, gate) {
+        let start = (eye, center);
+        let (rail, _) = crate::tour::showcase_rail(start, center, eye, site);
+        let (eye, target) = rail.pose(t);
+        let eye = eye.max(Vec3::new(f32::MIN, ground(eye.x, eye.z) + 2.5, f32::MIN));
+        return Transform::from_translation(eye).looking_at(target, Vec3::Y);
+    }
+    if let (View::Gate(_, three_quarters), Some(site)) = (view, gate) {
+        let ring = site.base + Vec3::Y * crate::stargate::CENTER_Y;
+        let side = Vec3::Y.cross(site.forward);
+        let eye = if three_quarters {
+            site.base + site.forward * 13.0 + side * 12.0 + Vec3::Y * 4.0
+        } else {
+            site.base + site.forward * 24.0 + Vec3::Y * 6.0
+        };
+        return Transform::from_translation(eye).looking_at(ring, Vec3::Y);
+    }
     if let View::Biome(biome, high) = view {
         let home = field.find_spawn().unwrap_or((0.0, 0.0));
         let (x, z) = field.find_biome(biome, home).unwrap_or(home);
@@ -394,6 +559,8 @@ fn camera_for(
             View::Factory
             | View::Pause
             | View::BuildMenu
+            | View::Machine
+            | View::Inventory
             | View::Options
             | View::Map
             | View::Technology => {
@@ -403,7 +570,11 @@ fn camera_for(
                 let eye = center + Vec3::new(9.0, 6.0, -8.0);
                 return Transform::from_translation(eye).looking_at(center, Vec3::Y);
             }
-            View::Landscape | View::Biome(..) => {}
+            View::Landscape
+            | View::Biome(..)
+            | View::Gate(..)
+            | View::Tour(..)
+            | View::Hour(..) => {}
         }
     }
     let placed: Vec<Vec3> = buildings
@@ -421,12 +592,16 @@ fn camera_for(
         View::Factory
         | View::Pause
         | View::BuildMenu
+        | View::Machine
+        | View::Inventory
         | View::Options
         | View::Map
         | View::Technology => (Vec3::new(16.0, 0.0, 16.0), 11.0, 0.5),
         View::Detail => (Vec3::new(7.0, 0.0, -6.0), 3.2, 1.2),
         View::Landscape => (Vec3::new(-120.0, 0.0, -150.0), 70.0, 0.0),
-        View::Biome(..) => unreachable!("traité plus haut"),
+        View::Biome(..) | View::Gate(..) | View::Tour(..) | View::Hour(..) => {
+            unreachable!("traité plus haut")
+        }
     };
     let x = center.x + offset.x;
     let z = center.z + offset.z;

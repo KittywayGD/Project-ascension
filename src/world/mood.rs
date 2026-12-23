@@ -12,6 +12,7 @@ use bevy::render::view::ColorGrading;
 
 use super::Terrain;
 use super::biome::{Biome, BiomeWeights};
+use super::daynight::{Daylight, DaylightSet, Sun};
 use super::noise::SplitMix64;
 use super::sky::{self, GLOW};
 use crate::game::{Screen, WorldSetup};
@@ -210,12 +211,13 @@ impl Plugin for MoodPlugin {
         app.init_resource::<CurrentMood>()
             .add_systems(
                 OnEnter(Screen::InGame),
-                (spawn_motes, orient_sun).in_set(WorldSetup::Spawn),
+                spawn_motes.in_set(WorldSetup::Spawn),
             )
             .add_systems(
                 Update,
                 (follow_mood, move_motes)
                     .chain()
+                    .after(DaylightSet)
                     .run_if(in_state(Screen::InGame)),
             )
             .add_systems(OnExit(Screen::InGame), forget_mood);
@@ -227,33 +229,48 @@ fn forget_mood(mut current: ResMut<CurrentMood>) {
     current.0 = None;
 }
 
-/// Soleil plus bas dans les mondes à biomes : lumière rasante et ombres longues.
-fn orient_sun(terrain: Res<Terrain>, mut suns: Query<&mut Transform, With<DirectionalLight>>) {
-    let direction = sky::sun_direction(sky::sun_elevation_deg(terrain.0.config().biomes));
-    for mut transform in &mut suns {
-        *transform = Transform::default().looking_to(direction, Vec3::Y);
-    }
-}
-
 fn color(v: Vec3) -> Color {
     Color::srgb(v.x, v.y, v.z)
 }
 
-/// Applique l'ambiance du lieu à la caméra, au soleil et à la lumière d'ambiance.
+/// Lumière d'ambiance la nuit : bleutée et douce (la lune et les lampes d'usine font le reste).
+const NIGHT_AMBIENT: Vec3 = Vec3::new(0.42, 0.56, 1.0);
+const NIGHT_AMBIENT_BRIGHTNESS: f32 = 480.0;
+/// Brume de nuit (accordée à l'horizon du ciel), et brume au crépuscule (l'horizon rougeoie).
+const NIGHT_HAZE: Vec3 = Vec3::new(0.04, 0.065, 0.13);
+const DUSK_HAZE: Vec3 = Vec3::new(0.85, 0.58, 0.50);
+/// Lumière d'ambiance en plus au crépuscule : le ciel éclaire encore le sol.
+const TWILIGHT_AMBIENT: f32 = 3500.0;
+
+/// Couleur de la brume du lieu à l'heure qu'il est.
+fn haze_at(day: Vec3, daylight: &Daylight) -> Vec3 {
+    let base = day.lerp(NIGHT_HAZE, daylight.night);
+    base.lerp(
+        DUSK_HAZE * (1.0 - 0.8 * daylight.night),
+        daylight.twilight * 0.3,
+    )
+}
+
+/// Applique l'ambiance du lieu et l'heure à la caméra, au soleil et à la lumière
+/// d'ambiance.
 fn follow_mood(
     time: Res<Time>,
     terrain: Res<Terrain>,
+    daylight: Res<Daylight>,
     mut current: ResMut<CurrentMood>,
+    mut applied: Local<Option<Daylight>>,
     camera: Single<(&Transform, &mut DistanceFog, &mut ColorGrading), With<Player>>,
-    mut suns: Query<&mut DirectionalLight>,
+    mut suns: Query<&mut DirectionalLight, With<Sun>>,
     mut ambient: ResMut<GlobalAmbientLight>,
 ) {
     let (transform, mut fog, mut grading) = camera.into_inner();
     let p = transform.translation;
     let target = Mood::at(terrain.0.biome_weights(p.x, p.z));
+    let same_hour = *applied == Some(*daylight);
     let mood = match current.0 {
         // Déjà en place : rien à réécrire (surtout dans un monde sans biomes).
-        Some(shown) if shown == target => return,
+        Some(shown) if shown == target && same_hour => return,
+        Some(shown) if shown == target => shown,
         Some(shown) => {
             let next = shown.lerp(&target, 1.0 - (-time.delta_secs() / FADE_S * 3.0).exp());
             if next == shown { target } else { next }
@@ -261,31 +278,37 @@ fn follow_mood(
         None => target,
     };
     current.0 = Some(mood);
+    *applied = Some(*daylight);
+    let night = daylight.night;
 
     grading.global.temperature = mood.temperature;
     grading.global.tint = mood.tint;
-    grading.global.post_saturation = mood.saturation;
+    // La nuit, les couleurs se ternissent un peu.
+    grading.global.post_saturation = mood.saturation * (1.0 - 0.35 * night);
     for section in grading.all_sections_mut() {
         section.contrast = mood.contrast;
     }
-    if mood == NEUTRAL {
+    if mood == NEUTRAL && daylight.is_full_day() {
         // Exactement la brume d'avant les biomes.
         *fog = sky::haze();
     } else {
-        fog.color = color(mood.haze);
-        fog.directional_light_color = color(mood.sun_haze).with_alpha(0.5);
+        let haze = haze_at(mood.haze, &daylight);
+        fog.color = color(haze);
+        fog.directional_light_color = color(mood.sun_haze).with_alpha(0.5 * (1.0 - night));
         // Absorption un peu plus marquée que la couleur diffusée, comme dans `sky.rs`.
         fog.falloff = FogFalloff::from_visibility_colors(
             mood.visibility_m,
-            color(mood.haze * 0.45),
-            color((mood.haze * 1.06).min(Vec3::ONE)),
+            color(haze * 0.45),
+            color((haze * 1.06).min(Vec3::ONE)),
         );
     }
     for mut sun in &mut suns {
         sun.color = color(mood.sun);
     }
-    ambient.color = color(mood.ambient);
-    ambient.brightness = mood.ambient_brightness;
+    ambient.color = color(mood.ambient.lerp(NIGHT_AMBIENT, night));
+    ambient.brightness = mood.ambient_brightness
+        + (NIGHT_AMBIENT_BRIGHTNESS - mood.ambient_brightness) * night
+        + TWILIGHT_AMBIENT * daylight.twilight * (1.0 - night);
 }
 
 fn spawn_motes(
@@ -324,9 +347,11 @@ fn spawn_motes(
 
 /// Fait dériver les particules dans une boîte qui suit le joueur : une particule sortie
 /// d'un côté rentre de l'autre, donc elles restent fixes dans le monde quand il avance.
+#[allow(clippy::too_many_arguments)]
 fn move_motes(
     time: Res<Time>,
     terrain: Res<Terrain>,
+    daylight: Res<Daylight>,
     current: Res<CurrentMood>,
     player: Single<&Transform, (With<Player>, Without<Mote>)>,
     material: Res<MoteMaterial>,
@@ -338,12 +363,31 @@ fn move_motes(
     if motes.is_empty() {
         return;
     }
-    let wanted = (mood.mote, mood.mote_glow);
+    let night = daylight.night;
+    let is_snow = mood.mote_fall > 0.3;
+    // La nuit (hors neige), les particules deviennent des lucioles dorées plus visibles.
+    let mote_color = if is_snow {
+        mood.mote
+    } else {
+        mood.mote.lerp(Vec3::new(1.0, 0.88, 0.36), night * 0.75)
+    };
+    let mote_glow = if is_snow {
+        mood.mote_glow * (1.0 - 0.7 * night)
+    } else {
+        // L'exposition nocturne amplifie déjà l'émission : un éclat modéré suffit.
+        mood.mote_glow.max(0.65 * night) * (1.0 - 0.45 * night)
+    };
+    let mote_share = if is_snow {
+        mood.mote_share
+    } else {
+        mood.mote_share.max(0.75 * night)
+    };
+    let wanted = (mote_color, mote_glow);
     if shown.is_none_or(|(c, g)| c.distance(wanted.0) + (g - wanted.1).abs() > 0.01)
         && let Some(mut m) = materials.get_mut(&material.0)
     {
-        m.base_color = color(mood.mote);
-        m.emissive = color(mood.mote).to_linear() * mood.mote_glow * GLOW * 8.0;
+        m.base_color = color(mote_color);
+        m.emissive = color(mote_color).to_linear() * mote_glow * GLOW * 8.0;
         *shown = Some(wanted);
     }
     let (t, dt) = (time.elapsed_secs(), time.delta_secs());
@@ -364,8 +408,8 @@ fn move_motes(
         let d = p.distance(center);
         let fade = ((MOTE_BOX_M - d) / 3.0).clamp(0.0, 1.0) * ((d - 0.8) / 1.2).clamp(0.0, 1.0);
         // Les lucioles et le pollen restent près du sol ; la neige tombe de plus haut.
-        let low = if mood.mote_fall > 0.3 { 12.0 } else { 4.5 };
-        let visible = mote.rank < mood.mote_share && above > 0.1 && above < low;
+        let low = if is_snow { 12.0 } else { 4.5 };
+        let visible = mote.rank < mote_share && above > 0.1 && above < low;
         // Scintillement lent.
         let twinkle = 0.7 + 0.3 * (t * 1.3 + mote.phase * 5.0).sin();
         let size = if visible {

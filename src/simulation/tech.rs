@@ -25,6 +25,8 @@ use crate::inventory::{Inventory, ItemKind};
 pub enum Unlock {
     Building(BuildingKind),
     Conveyor,
+    /// Conduite de fluide (bâtiment `FluidPipe` du catalogue, un outil de pose en jeu).
+    Pipe,
     Module(ModuleKind),
     Recipe(CraftRecipe),
 }
@@ -75,6 +77,9 @@ fn grants() -> &'static HashMap<Unlock, TechId> {
                     .find(|&k| catalog::game::building_ix(k) == Some(b))
                 {
                     map.insert(Unlock::Building(kind), id);
+                }
+                if c.building(b).id == "FluidPipe" {
+                    map.insert(Unlock::Pipe, id);
                 }
             }
             for &r in &u.recipes {
@@ -157,6 +162,43 @@ pub fn required_returns(id: TechId) -> Vec<&'static str> {
         .collect()
 }
 
+/// Plans effectivement présents en jeu débloqués par cette technologie (bâtiments, outils,
+/// modules, recettes d'atelier), pour afficher leurs icônes dans l'arbre technologique.
+pub fn in_game_unlocks(id: TechId) -> Vec<Unlock> {
+    let c = catalog::get();
+    let u = &technology(id).unlocks;
+    let mut out = Vec::new();
+    for &b in &u.buildings {
+        if let Some(kind) = BuildingKind::ALL
+            .into_iter()
+            .find(|&k| catalog::game::building_ix(k) == Some(b))
+        {
+            out.push(Unlock::Building(kind));
+        } else if c.building(b).id == "FluidPipe" {
+            out.push(Unlock::Pipe);
+        }
+    }
+    for tool in &u.construction_tools {
+        if tool == "Conveyor" {
+            out.push(Unlock::Conveyor);
+        }
+    }
+    for module in &u.modules {
+        if let Some(kind) = [ModuleKind::Speed, ModuleKind::Efficiency]
+            .into_iter()
+            .find(|k| format!("{k:?}") == *module)
+        {
+            out.push(Unlock::Module(kind));
+        }
+    }
+    for &r in &u.recipes {
+        if let Some(recipe) = catalog::game::craft_by_id(&c.recipe(r).id) {
+            out.push(Unlock::Recipe(recipe));
+        }
+    }
+    out
+}
+
 /// Noms des plans accordés, ceux qui ne sont pas encore en jeu marqués « à venir ».
 pub fn unlock_names(id: TechId) -> Vec<String> {
     let c = catalog::get();
@@ -167,7 +209,8 @@ pub fn unlock_names(id: TechId) -> Vec<String> {
         let name = &c.building(b).name;
         let in_game = BuildingKind::ALL
             .into_iter()
-            .any(|k| catalog::game::building_ix(k) == Some(b));
+            .any(|k| catalog::game::building_ix(k) == Some(b))
+            || c.building(b).id == "FluidPipe";
         names.push(if in_game { name.clone() } else { later(name) });
     }
     for tool in &u.construction_tools {
@@ -201,10 +244,13 @@ pub fn unlock_names(id: TechId) -> Vec<String> {
     }
     for feature in &u.features {
         // La carte existe déjà ; son verrouillage viendra avec la station de prospection.
-        names.push(if feature == "island_map" {
-            "Carte de l'île".into()
-        } else {
-            later(feature)
+        names.push(match feature.as_str() {
+            "island_map" => "Carte de l'île".into(),
+            "inventory_slots_1" => "Inventaire étendu (+9 cases)".into(),
+            "inventory_slots_2" => "Sac d'expédition (+9 cases)".into(),
+            "exo_boots_1" => "Bottes renforcées (+35 % vitesse et saut)".into(),
+            "exo_boots_2" => "Exosquelette motorisé (+75 % vitesse et saut)".into(),
+            other => later(other),
         });
     }
     for &route in &u.routes {
@@ -313,6 +359,55 @@ pub fn creative_only(unlock: Unlock) -> bool {
     unlock == Unlock::Building(BuildingKind::Generator)
 }
 
+/// `feature` (dans `technologies.json` → `unlocks.features`) est-elle acquise ?
+pub fn has_feature(feature: &str, deliveries: &Deliveries, creative: bool) -> bool {
+    if creative {
+        return true;
+    }
+    let done = researched_all(deliveries);
+    technologies()
+        .any(|id| done[id.index()] && technology(id).unlocks.features.iter().any(|f| f == feature))
+}
+
+/// La carte de l'île (touche M) est-elle débloquée ? (Cartographie et prospection, ou créatif).
+pub fn map_unlocked(deliveries: &Deliveries, creative: bool) -> bool {
+    has_feature("island_map", deliveries, creative)
+}
+
+/// Nombre de cases d'inventaire du joueur : 27 au départ, +9 par palier QoL (jusqu'à 45).
+pub fn player_inventory_slots(deliveries: &Deliveries, creative: bool) -> usize {
+    let mut slots = crate::player::INVENTORY_SLOTS;
+    if has_feature("inventory_slots_1", deliveries, creative) {
+        slots += 9;
+    }
+    if has_feature("inventory_slots_2", deliveries, creative) {
+        slots += 9;
+    }
+    slots
+}
+
+/// Multiplicateur de vitesse de marche et de course accordé par les recherches QoL.
+pub fn player_speed_multiplier(deliveries: &Deliveries, creative: bool) -> f32 {
+    if has_feature("exo_boots_2", deliveries, creative) {
+        1.75
+    } else if has_feature("exo_boots_1", deliveries, creative) {
+        1.35
+    } else {
+        1.0
+    }
+}
+
+/// Multiplicateur de hauteur/vitesse de saut accordé par les recherches QoL.
+pub fn player_jump_multiplier(deliveries: &Deliveries, creative: bool) -> f32 {
+    if has_feature("exo_boots_2", deliveries, creative) {
+        1.30
+    } else if has_feature("exo_boots_1", deliveries, creative) {
+        1.15
+    } else {
+        1.0
+    }
+}
+
 /// `unlock` est-il disponible ?
 pub fn is_unlocked(unlock: Unlock, deliveries: &Deliveries, creative: bool) -> bool {
     creative
@@ -340,6 +435,16 @@ pub const CONVEYOR_METERS_PER_PLATE: f32 = 2.0;
 pub fn conveyor_cost(length_m: f32) -> Cost {
     let plates = (length_m / CONVEYOR_METERS_PER_PLATE).ceil().max(1.0) as u32;
     vec![(ItemKind::IronPlate, plates)]
+}
+
+/// Prix d'une conduite : un tronçon payé par segment entamé.
+pub fn pipe_cost(length_m: f32) -> Cost {
+    let segment = catalog::game::pipe_segment_m() as f32;
+    let segments = (length_m / segment).ceil().max(1.0) as u32;
+    catalog::game::pipe_cost()
+        .iter()
+        .map(|&(kind, count)| (kind, count * segments))
+        .collect()
 }
 
 pub fn module_cost(kind: ModuleKind) -> Cost {
@@ -476,12 +581,91 @@ mod tests {
     /// reste annoncé « pas encore en jeu ».
     #[test]
     fn items_without_a_workshop_are_announced_as_later() {
-        let glass = requirements(id("ProcessChemistry"))
+        // Les alliages d'Aster attendent le retour des fusées et le four sous vide.
+        let alloy = requirements(id("MiningRotations"))
             .into_iter()
-            .find(|r| r.kind().is_some_and(|k| k.id() == "ClearGlass"))
-            .expect("la chimie de procédé demande du verre clair");
-        assert!(!glass.obtainable());
-        assert!(glass.quantity(5).ends_with("(pas encore en jeu)"));
+            .find(|r| r.kind().is_some_and(|k| k.id() == "OrbitalTitanium"))
+            .expect("les rotations minières demandent des alliages de titane orbital");
+        assert!(
+            !alloy.obtainable(),
+            "le four sous vide et les fusées n'existent pas encore"
+        );
+        assert!(alloy.quantity(5).ends_with("(pas encore en jeu)"));
+        // Le hall d'intégration a ouvert les baies avioniques, l'ancien mur.
+        let rack = requirements(id("OrbitalExtraction"))
+            .into_iter()
+            .find(|r| r.kind().is_some_and(|k| k.id() == "AvionicsRack"))
+            .expect("l'extraction orbitale demande des baies avioniques");
+        assert!(rack.obtainable());
+        // Les ateliers de précision (banc, autoclave, microfabrication) et les gabarits ont
+        // ouvert les calculateurs de vol, l'ancien mur.
+        let computer = requirements(id("LaunchEngineering"))
+            .into_iter()
+            .find(|r| r.kind().is_some_and(|k| k.id() == "FlightComputer"))
+            .expect("la construction aérospatiale demande des calculateurs de vol");
+        assert!(computer.obtainable());
+        // Les fluides ont ouvert la cartouche d'huile de coupe, l'ancien mur.
+        let cartridge = requirements(id("PrecisionEngineering"))
+            .into_iter()
+            .find(|r| r.kind().is_some_and(|k| k.id() == "CuttingOilCartridge"))
+            .expect("l'ajustage de précision demande des cartouches d'huile de coupe");
+        assert!(cartridge.obtainable());
+    }
+
+    /// Les ateliers de la recherche « Machines-outils » et leurs recettes restent verrouillés
+    /// en mode normal tant que la recherche n'est pas faite, puis s'ouvrent ensemble.
+    #[test]
+    fn workshops_and_their_recipes_unlock_with_their_research() {
+        let nothing = Deliveries::default();
+        let everything = everything_obtainable();
+        let d = delivered(&everything);
+        for kind in [
+            BuildingKind::Press,
+            BuildingKind::Lathe,
+            BuildingKind::Foundry,
+            BuildingKind::Winder,
+        ] {
+            assert!(!is_unlocked(Unlock::Building(kind), &nothing, false));
+            assert!(is_unlocked(Unlock::Building(kind), &d, false));
+        }
+        assert!(is_unlocked(Unlock::Building(BuildingKind::Kiln), &d, false));
+        // Chaque recette d'une machine à recettes a sa recherche ; celles des deux ateliers
+        // qui débloquent la chimie s'ouvrent dès que leur recherche est faite.
+        for kind in crate::simulation::production::CrafterKind::ALL {
+            for recipe in kind.recipes() {
+                assert!(
+                    technology_for_unlock(Unlock::Recipe(recipe)).is_some(),
+                    "{recipe:?} : recette attribuée à aucune recherche"
+                );
+            }
+        }
+        for kind in [BuildingKind::Press, BuildingKind::Kiln] {
+            let recipes: Vec<_> = kind.crafter().unwrap().recipes().collect();
+            assert!(
+                recipes
+                    .iter()
+                    .any(|&r| is_unlocked(Unlock::Recipe(r), &d, false)),
+                "{kind:?} : aucune recette ne s'ouvre en mode normal"
+            );
+            assert!(
+                recipes
+                    .iter()
+                    .all(|&r| !is_unlocked(Unlock::Recipe(r), &nothing, false))
+            );
+        }
+    }
+
+    /// Chaque machine à recettes se construit en mode normal : tout son coût se fabrique.
+    #[test]
+    fn every_workshop_can_be_built() {
+        for kind in crate::simulation::production::CrafterKind::ALL {
+            for &(item, _) in catalog::game::building_cost(kind.building()) {
+                assert!(
+                    catalog::game::obtainable(item),
+                    "{kind:?} : {item:?} ne se fabrique pas"
+                );
+            }
+        }
     }
 
     #[test]
@@ -529,8 +713,11 @@ mod tests {
         assert!(!is_researched(id("OrbitalRefining"), &d, false));
         assert!(!is_researched(id("LongRange"), &d, false));
         assert!(is_researched(id("OrbitalRefining"), &d, true));
-        // Une recherche dont la livraison n'est pas encore en jeu reste verrouillée.
-        assert!(!is_researched(id("ProcessChemistry"), &d, false));
+        // Le chapitre 1 entier (jusqu'à l'extraction orbitale) est faisable en mode normal ;
+        // les chapitres suivants attendent les premiers retours de fusée.
+        assert!(is_researched(id("OrbitalExtraction"), &d, false));
+        assert!(is_researched(id("LaunchEngineering"), &d, false));
+        assert!(is_researched(id("PrecisionEngineering"), &d, false));
         assert!(
             unlock_names(id("OrbitalExtraction"))
                 .iter()
@@ -538,15 +725,15 @@ mod tests {
         );
     }
 
-    /// L'objectif affiché ne reste jamais sur une recherche impossible : après les circuits de
-    /// fluides et le verre, la chimie de procédé (verre clair, tronçons de conduite, pas encore
-    /// en jeu) est « disponible » mais ne doit pas être proposée.
+    /// L'objectif affiché ne reste jamais sur une recherche impossible : le joueur peut
+    /// parcourir tout le chapitre 1 jusqu'à l'extraction orbitale, mais ne reçoit jamais
+    /// de recherche d'un chapitre ultérieur (retours de fusée absents).
     #[test]
     fn the_next_goal_is_always_reachable() {
         let mut d = Deliveries::default();
         let mut guard = 0;
         while let Some(goal) = next_goal(&d) {
-            assert_ne!(technology(goal).id, "ProcessChemistry");
+            assert_ne!(technology(goal).id, "OrbitalRefining");
             assert!(!technology(goal).optional);
             for r in requirements(goal) {
                 d.record(r.kind().expect("objet en jeu"), r.amount, 0);
@@ -556,7 +743,12 @@ mod tests {
         }
         assert!(is_researched(id("Glassworks"), &d, false));
         assert!(is_researched(id("QuantumComputing"), &d, false));
-        assert!(!is_researched(id("ProcessChemistry"), &d, false));
+        assert!(is_researched(id("ProcessChemistry"), &d, false));
+        assert!(is_researched(id("PrecisionEngineering"), &d, false));
+        assert!(is_researched(id("Microfabrication"), &d, false));
+        assert!(is_researched(id("LaunchEngineering"), &d, false));
+        assert!(is_researched(id("OrbitalExtraction"), &d, false));
+        assert!(!is_researched(id("OrbitalRefining"), &d, false));
     }
 
     #[test]
@@ -635,7 +827,7 @@ mod tests {
             };
             for (item, _) in building_cost(kind) {
                 let made_by = CraftRecipe::all()
-                    .find(|r| r.output().0 == item)
+                    .find(|r| r.output().item().is_some_and(|(k, _)| k == item))
                     .map(|r| technology_for_unlock(Unlock::Recipe(r)).unwrap());
                 if let Some(source) = made_by {
                     assert!(
@@ -672,5 +864,79 @@ mod tests {
             describe(&module_cost(ModuleKind::Speed)),
             "2 moteurs électriques + 5 circuits"
         );
+    }
+
+    #[test]
+    fn qol_researches_expand_inventory_and_boost_movement() {
+        let mut d = Deliveries::default();
+        assert_eq!(player_inventory_slots(&d, false), INVENTORY_SLOTS);
+        assert_eq!(player_speed_multiplier(&d, false), 1.0);
+        assert_eq!(player_jump_multiplier(&d, false), 1.0);
+        assert!(is_unlocked(
+            Unlock::Building(BuildingKind::Workbench),
+            &d,
+            false
+        ));
+        assert!(!is_unlocked(
+            Unlock::Building(BuildingKind::SmartSplitter),
+            &d,
+            false
+        ));
+
+        // En créatif : tous les paliers QoL sont actifs.
+        assert_eq!(player_inventory_slots(&d, true), INVENTORY_SLOTS + 18);
+        assert!(player_speed_multiplier(&d, true) > 1.7);
+
+        // Débloquer Poches industrielles (+9 cases).
+        d.record(ItemKind::IronOre, 5, 0);
+        d.record(ItemKind::IronPlate, 60, 0);
+        d.record(ItemKind::CopperPlate, 40, 0);
+        d.record(ItemKind::IronRod, 30, 0);
+        assert_eq!(player_inventory_slots(&d, false), INVENTORY_SLOTS + 9);
+
+        // Débloquer Assemblage + Électronique + Tri automatisé + Bottes renforcées.
+        d.record(ItemKind::IronPlate, 100, 0);
+        d.record(ItemKind::IronRod, 50, 0);
+        d.record(ItemKind::CopperWire, 100, 0);
+        d.record(ItemKind::IronGear, 40, 0);
+        d.record(ItemKind::ElectricMotor, 10, 0);
+        d.record(ItemKind::Circuit, 20, 0);
+        assert!(is_unlocked(
+            Unlock::Building(BuildingKind::SmartSplitter),
+            &d,
+            false
+        ));
+        assert!((player_speed_multiplier(&d, false) - 1.35).abs() < 1e-4);
+        assert!((player_jump_multiplier(&d, false) - 1.15).abs() < 1e-4);
+
+        // Agrandissement d'inventaire conserve les objets sans rétrécir.
+        let mut inv = Inventory::new(INVENTORY_SLOTS);
+        inv.add(ItemKind::IronPlate, 25);
+        assert!(inv.expand_to(INVENTORY_SLOTS + 9));
+        assert_eq!(inv.slots().len(), INVENTORY_SLOTS + 9);
+        assert_eq!(inv.count(ItemKind::IronPlate), 25);
+        assert!(!inv.expand_to(INVENTORY_SLOTS));
+        assert_eq!(inv.slots().len(), INVENTORY_SLOTS + 9);
+    }
+
+    #[test]
+    fn cartography_unlocks_map_and_survey_station_before_conveyors() {
+        let mut d = Deliveries::default();
+        assert!(!map_unlocked(&d, false));
+        assert!(map_unlocked(&d, true));
+        assert!(!is_unlocked(
+            Unlock::Building(BuildingKind::SurveyStation),
+            &d,
+            false
+        ));
+        // 5 minerais de fer au hub débloquent la carte et la station avant les convoyeurs.
+        d.record(ItemKind::IronOre, 5, 0);
+        assert!(map_unlocked(&d, false));
+        assert!(is_unlocked(
+            Unlock::Building(BuildingKind::SurveyStation),
+            &d,
+            false
+        ));
+        assert!(!is_unlocked(Unlock::Conveyor, &d, false));
     }
 }

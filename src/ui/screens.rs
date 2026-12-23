@@ -7,8 +7,10 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
 
-use super::{ACCENT, BUTTON_IDLE, CARD_IDLE, MUTED, PANEL_BG, text, text_shadow};
+use super::theme::*;
+use super::{text, text_shadow};
 use crate::app::PlayState;
+use crate::cinema::HudRoot;
 use crate::config::random_seed;
 use crate::game::{GameSession, Screen, WorldSetup, start_loaded_game, start_new_game};
 use crate::persistence::{
@@ -20,9 +22,6 @@ use crate::settings::{OptionsOpen, SettingKey, Settings};
 use crate::simulation::clock::TICK_RATE_HZ;
 use crate::world::generation::{ISLAND_SIZE_M, WorldSeed};
 
-/// Fond des boutons « dangereux » (suppression).
-pub(super) const DANGER_IDLE: Color = Color::srgb(0.50, 0.18, 0.16);
-pub(super) const DANGER_HOVER: Color = Color::srgb(0.66, 0.24, 0.21);
 const TITLE_BG: Color = Color::srgb(0.07, 0.09, 0.12);
 const FIELD_FOCUS: Color = Color::srgb(0.24, 0.30, 0.38);
 /// Nombre maximal de chiffres de la seed.
@@ -95,6 +94,7 @@ struct SaveToast;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OptionAction {
+    Tab(usize),
     Step(SettingKey, i32),
     Defaults,
     Close,
@@ -103,14 +103,23 @@ enum OptionAction {
 #[derive(Component)]
 struct OptionButton(OptionAction);
 
+/// Onglet actif du menu d'options (conservé tant que le jeu tourne).
+#[derive(Resource, Debug, Default)]
+struct OptionsTab(usize);
+
 #[derive(Component)]
 struct OptionsRoot;
+
+/// Panneau défilant des options.
+#[derive(Component)]
+struct OptionsList;
 
 pub struct ScreensPlugin;
 
 impl Plugin for ScreensPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<TitleForm>()
+            .init_resource::<OptionsTab>()
             .add_systems(OnEnter(Screen::Title), enter_title)
             .add_systems(
                 Update,
@@ -129,6 +138,7 @@ impl Plugin for ScreensPlugin {
                 Update,
                 (
                     close_options_on_escape.run_if(in_state(Screen::Title)),
+                    switch_options_tab,
                     sync_options_panel,
                 )
                     .chain(),
@@ -180,32 +190,30 @@ fn title_button(parent: &mut ChildSpawnerCommands, action: TitleAction, label: &
         Button,
         Hovered::default(),
         Node {
-            padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
-            border_radius: BorderRadius::all(Val::Px(6.0)),
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+            border: UiRect::all(Val::Px(1.0)),
+            border_radius: BorderRadius::all(Val::Px(RADIUS)),
             ..default()
         },
         BackgroundColor(if danger { DANGER_IDLE } else { BUTTON_IDLE }),
+        BorderColor::all(SLOT_BORDER),
     ));
     if danger {
         button.insert(Danger);
     }
     button
         .observe(on_title_button)
-        .with_child((text(label, 15.0, Color::WHITE), Pickable::IGNORE));
+        .with_child((text(label, FONT_BODY, Color::WHITE), Pickable::IGNORE));
 }
 
-fn panel() -> (Node, BackgroundColor) {
-    (
-        Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(10.0),
-            padding: UiRect::all(Val::Px(18.0)),
-            border_radius: BorderRadius::all(Val::Px(10.0)),
-            width: Val::Px(460.0),
-            ..default()
-        },
-        BackgroundColor(PANEL_BG),
-    )
+fn panel() -> impl Bundle {
+    panel_node(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(10.0),
+        padding: UiRect::all(Val::Px(16.0)),
+        width: Val::Px(460.0),
+        ..default()
+    })
 }
 
 fn rebuild_title(
@@ -248,7 +256,7 @@ fn rebuild_title(
             })
             .with_children(|columns| {
                 columns.spawn(panel()).with_children(|list| {
-                    list.spawn(text("Mondes sauvegardés", 20.0, ACCENT));
+                    list.spawn(text("Mondes sauvegardés", FONT_TITLE, ACCENT));
                     if slots.is_empty() {
                         list.spawn(text(
                             "Aucun monde pour l'instant : crée le premier →",
@@ -256,9 +264,22 @@ fn rebuild_title(
                             MUTED,
                         ));
                     }
-                    for slot in &slots {
-                        slot_row(list, slot, &form, now);
-                    }
+                    // Beaucoup de mondes : la liste défile au lieu de sortir de l'écran.
+                    list.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(8.0),
+                            max_height: Val::Vh(55.0),
+                            overflow: Overflow::scroll_y(),
+                            ..default()
+                        },
+                        Scrollable,
+                    ))
+                    .with_children(|list| {
+                        for slot in &slots {
+                            slot_row(list, slot, &form, now);
+                        }
+                    });
                 });
                 columns.spawn(panel()).with_children(|new| {
                     new_world_panel(new, &form);
@@ -292,7 +313,7 @@ fn slot_row(list: &mut ChildSpawnerCommands, slot: &SlotInfo, form: &TitleForm, 
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(6.0),
             padding: UiRect::all(Val::Px(10.0)),
-            border_radius: BorderRadius::all(Val::Px(8.0)),
+            border_radius: BorderRadius::all(Val::Px(RADIUS)),
             ..default()
         },
         BackgroundColor(CARD_IDLE),
@@ -362,7 +383,7 @@ fn field(parent: &mut ChildSpawnerCommands, which: Field, label: &str) {
             Hovered::default(),
             Node {
                 padding: UiRect::axes(Val::Px(10.0), Val::Px(8.0)),
-                border_radius: BorderRadius::all(Val::Px(6.0)),
+                border_radius: BorderRadius::all(Val::Px(RADIUS)),
                 min_height: Val::Px(36.0),
                 ..default()
             },
@@ -378,7 +399,7 @@ fn field(parent: &mut ChildSpawnerCommands, which: Field, label: &str) {
 }
 
 fn new_world_panel(panel: &mut ChildSpawnerCommands, form: &TitleForm) {
-    panel.spawn(text("Nouveau monde", 20.0, ACCENT));
+    panel.spawn(text("Nouveau monde", FONT_TITLE, ACCENT));
     field(panel, Field::Name, "Nom");
     field(panel, Field::Seed, "Seed (vide = aléatoire)");
     panel
@@ -423,11 +444,16 @@ fn update_field_texts(form: Res<TitleForm>, mut texts: Query<(&FieldText, &mut T
 
 fn type_in_field(
     mut keys: MessageReader<KeyboardInput>,
+    options: Res<OptionsOpen>,
     mut form: ResMut<TitleForm>,
     mut commands: Commands,
     mut next: ResMut<NextState<Screen>>,
     mut fields: Query<(&TitleButton, &mut BackgroundColor)>,
 ) {
+    if options.0 {
+        keys.clear();
+        return;
+    }
     for key in keys.read() {
         if key.state != ButtonState::Pressed {
             continue;
@@ -587,16 +613,18 @@ fn pause_button(parent: &mut ChildSpawnerCommands, action: PauseAction, label: &
             Button,
             Hovered::default(),
             Node {
-                padding: UiRect::axes(Val::Px(18.0), Val::Px(10.0)),
-                border_radius: BorderRadius::all(Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(RADIUS)),
                 justify_content: JustifyContent::Center,
                 width: Val::Px(320.0),
                 ..default()
             },
             BackgroundColor(BUTTON_IDLE),
+            BorderColor::all(SLOT_BORDER),
         ))
         .observe(on_pause_button)
-        .with_child((text(label, 17.0, Color::WHITE), Pickable::IGNORE));
+        .with_child((text(label, FONT_HEAD, Color::WHITE), Pickable::IGNORE));
 }
 
 fn spawn_pause_menu(mut commands: Commands, session: Res<GameSession>) {
@@ -607,32 +635,31 @@ fn spawn_pause_menu(mut commands: Commands, session: Res<GameSession>) {
             Node {
                 width: Val::Percent(100.0),
                 height: Val::Percent(100.0),
+                position_type: PositionType::Absolute,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..default()
             },
+            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45)),
+            GlobalZIndex(20),
             Visibility::Hidden,
         ))
         .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(10.0),
-                    padding: UiRect::all(Val::Px(24.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
-                    ..default()
-                },
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.7)),
-            ))
+            root.spawn(panel_node(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: Val::Px(8.0),
+                padding: UiRect::all(Val::Px(20.0)),
+                ..default()
+            }))
             .with_children(|menu| {
-                menu.spawn(text("PAUSE", 30.0, Color::WHITE));
+                menu.spawn(text("PAUSE", 26.0, Color::WHITE));
                 let subtitle = if saved {
                     format!("Monde « {} »", session.name)
                 } else {
                     format!("Monde « {} » · pas encore sauvegardé (F5)", session.name)
                 };
-                menu.spawn(text(subtitle, 15.0, MUTED));
+                menu.spawn(text(subtitle, FONT_BODY, MUTED));
                 pause_button(menu, PauseAction::Resume, "Reprendre (clic ou Échap)");
                 pause_button(menu, PauseAction::Save, "Sauvegarder (F5)");
                 pause_button(menu, PauseAction::Options, "Options");
@@ -646,11 +673,21 @@ fn spawn_pause_menu(mut commands: Commands, session: Res<GameSession>) {
                 };
                 pause_button(menu, PauseAction::Title, title);
                 pause_button(menu, PauseAction::Quit, quit);
-                menu.spawn(text(
-                    "Tab : inventaire · E : machine · B : construction · H : aide complète",
-                    14.0,
-                    MUTED,
-                ));
+                menu.spawn(Node {
+                    margin: UiRect::top(Val::Px(4.0)),
+                    ..default()
+                })
+                .with_children(|footer| {
+                    spawn_hints(
+                        footer,
+                        &[
+                            ("Tab", "inventaire"),
+                            ("E", "machine"),
+                            ("B", "construction"),
+                            ("H", "aide"),
+                        ],
+                    );
+                });
             });
         });
 }
@@ -718,7 +755,36 @@ fn close_options_on_escape(keys: Res<ButtonInput<KeyCode>>, mut options: ResMut<
     }
 }
 
-fn option_button(parent: &mut ChildSpawnerCommands, action: OptionAction, label: &str, width: f32) {
+/// Touches 1–4 pour changer d'onglet dans les options.
+fn switch_options_tab(
+    keys: Res<ButtonInput<KeyCode>>,
+    options: Res<OptionsOpen>,
+    mut tab: ResMut<OptionsTab>,
+) {
+    if !options.0 {
+        return;
+    }
+    let digits = [
+        KeyCode::Digit1,
+        KeyCode::Digit2,
+        KeyCode::Digit3,
+        KeyCode::Digit4,
+    ];
+    for (index, key) in digits.into_iter().enumerate() {
+        if index < SettingKey::SECTIONS.len() && keys.just_pressed(key) && tab.0 != index {
+            tab.0 = index;
+        }
+    }
+}
+
+fn option_button(
+    parent: &mut ChildSpawnerCommands,
+    action: OptionAction,
+    label: &str,
+    width: f32,
+    text_color: Color,
+    border_color: Color,
+) {
     parent
         .spawn((
             OptionButton(action),
@@ -726,27 +792,93 @@ fn option_button(parent: &mut ChildSpawnerCommands, action: OptionAction, label:
             Hovered::default(),
             Node {
                 width: Val::Px(width),
-                padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
-                border_radius: BorderRadius::all(Val::Px(6.0)),
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(RADIUS)),
                 justify_content: JustifyContent::Center,
                 ..default()
             },
             BackgroundColor(BUTTON_IDLE),
+            BorderColor::all(border_color),
         ))
         .observe(on_option_button)
-        .with_child((text(label, 15.0, Color::WHITE), Pickable::IGNORE));
+        .with_child((text(label, FONT_BODY, text_color), Pickable::IGNORE));
 }
 
-/// Ouvre, ferme ou redessine le panneau quand il s'ouvre ou qu'une option change.
+fn option_tab_button(
+    bar: &mut ChildSpawnerCommands,
+    index: usize,
+    title: &str,
+    count: usize,
+    selected: bool,
+) {
+    let mut tab = bar.spawn((
+        OptionButton(OptionAction::Tab(index)),
+        Button,
+        Hovered::default(),
+        Node {
+            column_gap: Val::Px(6.0),
+            align_items: AlignItems::Center,
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+            border: UiRect::bottom(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(if selected { SELECTED_BG } else { Color::NONE }),
+        BorderColor::all(if selected { ACCENT } else { Color::NONE }),
+    ));
+    if selected {
+        tab.insert(super::NoHoverStyle);
+    } else {
+        tab.insert(super::Flat);
+    }
+    tab.observe(on_option_button).with_children(|t| {
+        t.spawn((
+            Node {
+                width: Val::Px(17.0),
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(Val::Px(1.0)),
+                border_radius: BorderRadius::all(Val::Px(RADIUS)),
+                ..default()
+            },
+            BorderColor::all(SLOT_BORDER),
+            Pickable::IGNORE,
+        ))
+        .with_child((
+            text((index + 1).to_string(), FONT_SMALL, MUTED),
+            Pickable::IGNORE,
+        ));
+        t.spawn((
+            text(
+                title,
+                FONT_BODY,
+                if selected { Color::WHITE } else { MUTED },
+            ),
+            Pickable::IGNORE,
+        ));
+        t.spawn((
+            text(
+                count.to_string(),
+                FONT_SMALL,
+                if selected { ACCENT } else { MUTED },
+            ),
+            Pickable::IGNORE,
+        ));
+    });
+}
+
+/// Ouvre, ferme ou redessine le panneau quand il s'ouvre, change d'onglet ou qu'une option change.
+#[allow(clippy::too_many_arguments)]
 fn sync_options_panel(
     options: Res<OptionsOpen>,
     settings: Res<Settings>,
+    tab: Res<OptionsTab>,
     roots: Query<Entity, With<OptionsRoot>>,
+    scrolled: Query<&ScrollPosition, With<OptionsList>>,
     play: Option<Res<State<PlayState>>>,
     mut pause_menu: Query<&mut Visibility, With<PauseMenu>>,
     mut commands: Commands,
 ) {
-    if !options.is_changed() && !settings.is_changed() {
+    if !options.is_changed() && !settings.is_changed() && !tab.is_changed() {
         return;
     }
     // Le menu pause s'efface derrière les options, et revient quand on les ferme.
@@ -758,12 +890,21 @@ fn sync_options_panel(
             Visibility::Hidden
         };
     }
+    // Redessiné à chaque réglage : la liste reste où le joueur l'a laissée, remise à zéro
+    // au changement d'onglet.
+    let scroll = if tab.is_changed() {
+        ScrollPosition::default()
+    } else {
+        ScrollPosition(scrolled.iter().next().map_or(Vec2::ZERO, |p| p.0))
+    };
     for root in &roots {
         commands.entity(root).despawn();
     }
     if !options.0 {
         return;
     }
+    let active_tab = tab.0.min(SettingKey::SECTIONS.len() - 1);
+    let (_, active_keys) = SettingKey::SECTIONS[active_tab];
     commands
         .spawn((
             OptionsRoot,
@@ -779,42 +920,104 @@ fn sync_options_panel(
             GlobalZIndex(30),
         ))
         .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
-                    padding: UiRect::all(Val::Px(22.0)),
-                    border_radius: BorderRadius::all(Val::Px(10.0)),
-                    width: Val::Px(620.0),
-                    ..default()
-                },
-                BackgroundColor(PANEL_BG),
-            ))
+            root.spawn(panel_node(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(12.0),
+                padding: UiRect::all(Val::Px(18.0)),
+                width: Val::Px(680.0),
+                height: Val::Px(500.0),
+                max_width: Val::Percent(94.0),
+                max_height: Val::Percent(92.0),
+                ..default()
+            }))
             .with_children(|panel| {
-                panel.spawn(text("Options", 26.0, Color::WHITE));
-                for (section, keys) in SettingKey::SECTIONS {
-                    panel.spawn((
-                        text(section, 17.0, ACCENT),
-                        Node {
-                            margin: UiRect::top(Val::Px(8.0)),
-                            ..default()
-                        },
-                    ));
-                    for &key in keys {
-                        option_row(panel, key, &settings);
-                    }
-                }
                 panel
                     .spawn(Node {
-                        column_gap: Val::Px(10.0),
-                        margin: UiRect::top(Val::Px(12.0)),
-                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Baseline,
                         ..default()
                     })
-                    .with_children(|row| {
-                        option_button(row, OptionAction::Close, "Retour (Échap)", 160.0);
-                        option_button(row, OptionAction::Defaults, "Valeurs par défaut", 180.0);
-                        row.spawn(text("Enregistrées automatiquement", 13.0, MUTED));
+                    .with_children(|header| {
+                        header.spawn(text("Options", 22.0, Color::WHITE));
+                        header.spawn(text("Enregistrées automatiquement", FONT_SMALL, MUTED));
+                    });
+
+                // Barre d'onglets (Contrôles, Affichage, Son, Partie).
+                panel
+                    .spawn((
+                        Node {
+                            column_gap: Val::Px(4.0),
+                            border: UiRect::bottom(Val::Px(1.0)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BorderColor::all(PANEL_EDGE),
+                    ))
+                    .with_children(|bar| {
+                        for (index, (section, keys)) in SettingKey::SECTIONS.iter().enumerate() {
+                            option_tab_button(bar, index, section, keys.len(), index == active_tab);
+                        }
+                    });
+
+                // Réglages de l'onglet actif (défile si la fenêtre est très petite).
+                panel
+                    .spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(6.0),
+                            flex_grow: 1.0,
+                            min_height: Val::Px(0.0),
+                            overflow: Overflow::scroll_y(),
+                            ..default()
+                        },
+                        Scrollable,
+                        OptionsList,
+                        scroll,
+                    ))
+                    .with_children(|list| {
+                        for &key in active_keys {
+                            option_row(list, key, &settings);
+                        }
+                    });
+
+                panel
+                    .spawn((
+                        Node {
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            padding: UiRect::top(Val::Px(10.0)),
+                            border: UiRect::top(Val::Px(1.0)),
+                            flex_shrink: 0.0,
+                            ..default()
+                        },
+                        BorderColor::all(PANEL_EDGE),
+                    ))
+                    .with_children(|footer| {
+                        footer
+                            .spawn(Node {
+                                column_gap: Val::Px(10.0),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|buttons| {
+                                option_button(
+                                    buttons,
+                                    OptionAction::Close,
+                                    "Retour",
+                                    110.0,
+                                    Color::WHITE,
+                                    SLOT_BORDER,
+                                );
+                                option_button(
+                                    buttons,
+                                    OptionAction::Defaults,
+                                    "Valeurs par défaut",
+                                    168.0,
+                                    Color::WHITE,
+                                    SLOT_BORDER,
+                                );
+                            });
+                        spawn_hints(footer, &[("1–4", "onglet"), ("Échap", "fermer")]);
                     });
             });
         });
@@ -822,14 +1025,20 @@ fn sync_options_panel(
 
 fn option_row(panel: &mut ChildSpawnerCommands, key: SettingKey, settings: &Settings) {
     panel
-        .spawn(Node {
-            align_items: AlignItems::Center,
-            column_gap: Val::Px(8.0),
-            ..default()
-        })
+        .spawn((
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
+                border_radius: BorderRadius::all(Val::Px(RADIUS)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            BackgroundColor(CARD_IDLE),
+        ))
         .with_children(|row| {
             row.spawn((
-                text(key.label(), 15.0, Color::WHITE),
+                text(key.label(), FONT_BODY, Color::WHITE),
                 Node {
                     flex_grow: 1.0,
                     ..default()
@@ -837,21 +1046,43 @@ fn option_row(panel: &mut ChildSpawnerCommands, key: SettingKey, settings: &Sett
             ));
             let value = key.value(settings);
             if key.is_toggle() {
-                // Même largeur que « ‹ valeur › » : 36 + 8 + 132 + 8 + 36.
-                option_button(row, OptionAction::Step(key, 1), &value, 220.0);
+                let on = value.starts_with("oui");
+                // Même largeur que « ‹ valeur › » : 34 + 10 + 136 + 10 + 34.
+                option_button(
+                    row,
+                    OptionAction::Step(key, 1),
+                    &value,
+                    224.0,
+                    if on { OK } else { MUTED },
+                    if on { OK } else { SLOT_BORDER },
+                );
                 return;
             }
-            option_button(row, OptionAction::Step(key, -1), "‹", 36.0);
+            option_button(
+                row,
+                OptionAction::Step(key, -1),
+                "‹",
+                34.0,
+                Color::WHITE,
+                SLOT_BORDER,
+            );
             row.spawn((
-                text(value, 15.0, ACCENT),
+                text(value, FONT_BODY, ACCENT),
                 Node {
-                    width: Val::Px(132.0),
+                    width: Val::Px(136.0),
                     justify_content: JustifyContent::Center,
                     ..default()
                 },
                 TextLayout::justify(Justify::Center),
             ));
-            option_button(row, OptionAction::Step(key, 1), "›", 36.0);
+            option_button(
+                row,
+                OptionAction::Step(key, 1),
+                "›",
+                34.0,
+                Color::WHITE,
+                SLOT_BORDER,
+            );
         });
 }
 
@@ -860,11 +1091,17 @@ fn on_option_button(
     buttons: Query<&OptionButton>,
     mut settings: ResMut<Settings>,
     mut options: ResMut<OptionsOpen>,
+    mut tab: ResMut<OptionsTab>,
 ) {
     let Ok(OptionButton(action)) = buttons.get(activate.entity) else {
         return;
     };
     match *action {
+        OptionAction::Tab(index) => {
+            if tab.0 != index {
+                tab.0 = index;
+            }
+        }
         OptionAction::Step(key, direction) => key.step(&mut settings, direction),
         OptionAction::Defaults => *settings = Settings::default(),
         OptionAction::Close => options.0 = false,
@@ -877,15 +1114,16 @@ fn on_option_button(
 
 fn spawn_save_toast(mut commands: Commands) {
     commands.spawn((
+        HudRoot,
         SaveToast,
-        text("", 15.0, ACCENT),
-        text_shadow(),
-        Node {
+        text("", FONT_BODY, ACCENT),
+        panel_node(Node {
             position_type: PositionType::Absolute,
             bottom: Val::Px(12.0),
             right: Val::Px(14.0),
+            padding: UiRect::axes(Val::Px(12.0), Val::Px(6.0)),
             ..default()
-        },
+        }),
         Visibility::Hidden,
         Pickable::IGNORE,
     ));

@@ -43,9 +43,23 @@ Ces couleurs ne doivent pas servir à autre chose : un futur bâtiment d'une fam
 - Les mondes **sans biomes** gardent exactement leur ambiance et leurs arbres d'origine (cactus, roseaux et arbres morts n'y existent pas).
 - **Police** : Fira Sans (OFL, `assets/fonts/`), embarquée dans le binaire. La police par défaut de Bevy ne contient que l'ASCII et n'affiche pas les accents.
 
+## Interface
+
+Thème « industriel sombre », dans `src/ui/theme.rs` : panneaux anthracite presque opaques
+au haut souligné d'ambre, coins nets (3 px), ambre pour la sélection et les valeurs, vert
+pour « en marche », rouille pour « verrouillé ». Quatre tailles de texte (18, 15, 14, 12).
+
+- Les écrans sont conçus pour tenir en **1280 × 720** (fenêtre par défaut) à l'échelle 1.
+  Plus grand, l'interface grossit moitié moins vite que la fenêtre (1920 × 1080 → ×1,25) ;
+  plus petit, elle réduit jusqu'à ×0,85. Le réglage « Taille de l'interface » multiplie.
+- Un panneau trop haut défile (`Scrollable` : la molette fait défiler ce qui est sous la
+  souris) au lieu de sortir de l'écran.
+- Les touches se montrent en pastilles (`spawn_hints`) plutôt qu'en phrases.
+- Vérifier : `--window 1280x720 --views machine,construction,options`.
+
 ## Modèles 3D (Blender)
 
-Modèles faits : extracteur et four. Les autres bâtiments restent en primitives Bevy pour l'instant.
+Modèles faits : extracteur, four et porte des étoiles (décor de l'usine vitrine). Les autres bâtiments restent en primitives Bevy pour l'instant.
 
 - **Sources** dans `art/<bâtiment>/` : le `.blend` et le script qui l'a généré (`build_<bâtiment>.py`, outils communs dans `art/blender_kit.py`). **Export** en `.glb` dans `assets/models/`, embarqué dans le binaire par `building/mod.rs` (`EMBEDDED_MODELS`, chargé via `embedded://models/…`) : un nouveau modèle s'ajoute à cette liste, sinon la build release ne le trouve pas. Lancer un script : `Blender -b --factory-startup --python art/furnace/build_furnace.py` ; `MODEL_PREVIEW_DIR=<dossier>` rend en plus un aperçu de chaque animation.
 - **Repères Blender** : emprise centrée sur l'origine, sol à z = 0 (la fondation est dessinée par le jeu), **façade côté sortie vers -Y**. Le jeu tourne la scène de 180° pour la mettre vers -Z.
@@ -56,6 +70,8 @@ Modèles faits : extracteur et four. Les autres bâtiments restent en primitives
 - **Export glTF** : mode *NLA Tracks*, *Apply Modifiers*, sans caméras ni lumières, objets visibles seulement (la collection « Studio » sert aux aperçus). Décocher l'optimisation de taille des animations et garder *Keep Animation: Object*, sinon `Idle` (constante) disparaît.
 - **Émissions** : force 10 à 60 dans Blender (extension `KHR_materials_emissive_strength`), du même ordre que les voyants × `GLOW`.
 - **Animations** : uniquement des transformations d'objets (position, rotation, échelle). Pour allumer une lueur, on anime l'échelle d'un objet émissif.
+- **Pièces fixes fusionnées** : `kit.merge_static(anim)` réunit, avant l'export, les pièces non animées par matériau (sous chaque objet animé). La porte passe ainsi de ~400 objets à 81 maillages.
+- **Porte des étoiles** (`art/stargate/build_stargate.py`) : exception aux deux animations. Un seul clip, `Sequence`, non bouclé, que `stargate.rs` met en pause et cale sur `GateClock` (F4, visite, captures à instant fixe). Les instants de la séquence (`FIRST_S`, `STEP_S`…) sont recopiés dans le script ; un test vérifie que le clip dure `SEQUENCE_S`. Le modèle commence sur la dalle et ne se tourne pas (son -Y Blender devient l'avant de la porte). Socle, dalle, horizon et jet restent dans le code : l'horizon est un shader WESL (`assets/shaders/stargate_horizon.wesl`, embarqué). En Bevy 0.20, seul le WESL résout `constants::MATERIAL_BIND_GROUP` : un `.wgsl` est passé tel quel.
 
 ## Juger un changement visuel
 

@@ -2446,6 +2446,13 @@
       "construction_cost": {"IronPlate": 4}
     },
     {
+      "id": "Workbench",
+      "name": "Établi",
+      "origin": "base",
+      "role": "Permet de fabriquer à la main les recettes débloquées.",
+      "construction_cost": {"IronPlate": 4}
+    },
+    {
       "id": "SurveyStation",
       "name": "Station de prospection",
       "origin": "extension",

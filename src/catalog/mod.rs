@@ -44,8 +44,14 @@ const EMBEDDED_TECHNOLOGIES: &str = include_str!("../../assets/data/technologies
 pub const KNOWN_MODULES: [&str; 2] = ["Speed", "Efficiency"];
 /// Outils de construction hors bâtiments (`unlocks.construction_tools`).
 pub const KNOWN_CONSTRUCTION_TOOLS: [&str; 1] = ["Conveyor"];
-/// Fonctions de l'interface débloquées par une recherche (`unlocks.features`).
-pub const KNOWN_FEATURES: [&str; 1] = ["island_map"];
+/// Fonctions du jeu débloquées par une recherche (`unlocks.features`).
+pub const KNOWN_FEATURES: [&str; 5] = [
+    "island_map",
+    "inventory_slots_1",
+    "inventory_slots_2",
+    "exo_boots_1",
+    "exo_boots_2",
+];
 /// Emplacements d'équipement d'une fusée.
 pub const EQUIPMENT_SLOTS: [&str; 5] = ["vehicle", "hold", "tank", "drill", "navigation"];
 

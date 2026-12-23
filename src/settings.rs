@@ -64,6 +64,14 @@ pub struct Settings {
     pub ui_scale_pct: u32,
     /// Intervalle de la sauvegarde automatique, en minutes (0 = désactivée).
     pub autosave_min: u32,
+    /// Cycle jour/nuit ; désactivé, il fait toujours jour (voir `world::daynight`).
+    pub day_night: bool,
+    /// Volume général, en %.
+    pub volume_master_pct: u32,
+    /// Ambiance (vent, mer, oiseaux, grillons), en % du volume général.
+    pub volume_ambience_pct: u32,
+    /// Effets (poses, interface, machines), en % du volume général.
+    pub volume_effects_pct: u32,
 }
 
 impl Default for Settings {
@@ -81,6 +89,10 @@ impl Default for Settings {
             view_distance_m: 150,
             ui_scale_pct: 100,
             autosave_min: 2,
+            day_night: true,
+            volume_master_pct: 80,
+            volume_ambience_pct: 70,
+            volume_effects_pct: 80,
         }
     }
 }
@@ -110,11 +122,15 @@ pub enum SettingKey {
     ViewDistance,
     UiScale,
     Autosave,
+    DayNight,
+    VolumeMaster,
+    VolumeAmbience,
+    VolumeEffects,
 }
 
 impl SettingKey {
     /// Sections du menu, dans l'ordre d'affichage.
-    pub const SECTIONS: [(&'static str, &'static [SettingKey]); 3] = [
+    pub const SECTIONS: [(&'static str, &'static [SettingKey]); 4] = [
         (
             "Contrôles",
             &[
@@ -136,7 +152,15 @@ impl SettingKey {
                 SettingKey::UiScale,
             ],
         ),
-        ("Partie", &[SettingKey::Autosave]),
+        (
+            "Son",
+            &[
+                SettingKey::VolumeMaster,
+                SettingKey::VolumeAmbience,
+                SettingKey::VolumeEffects,
+            ],
+        ),
+        ("Partie", &[SettingKey::DayNight, SettingKey::Autosave]),
     ];
 
     pub fn label(self) -> &'static str {
@@ -153,6 +177,10 @@ impl SettingKey {
             SettingKey::ViewDistance => "Distance d'affichage des bâtiments",
             SettingKey::UiScale => "Taille de l'interface",
             SettingKey::Autosave => "Sauvegarde automatique",
+            SettingKey::DayNight => "Cycle jour/nuit",
+            SettingKey::VolumeMaster => "Volume général",
+            SettingKey::VolumeAmbience => "Ambiance (vent, mer, oiseaux)",
+            SettingKey::VolumeEffects => "Effets (poses, machines, interface)",
         }
     }
 
@@ -180,6 +208,15 @@ impl SettingKey {
             SettingKey::RenderScale => format!("{} %", s.render_scale_pct),
             SettingKey::ViewDistance => format!("{} m", s.view_distance_m),
             SettingKey::UiScale => format!("{} %", s.ui_scale_pct),
+            SettingKey::VolumeMaster => volume_label(s.volume_master_pct),
+            SettingKey::VolumeAmbience => volume_label(s.volume_ambience_pct),
+            SettingKey::VolumeEffects => volume_label(s.volume_effects_pct),
+            SettingKey::DayNight => if s.day_night {
+                "oui"
+            } else {
+                "non (toujours jour)"
+            }
+            .into(),
             SettingKey::Autosave => match s.autosave_min {
                 0 => "jamais".into(),
                 1 => "toutes les minutes".into(),
@@ -215,6 +252,7 @@ impl SettingKey {
                 };
             }
             SettingKey::Bloom => s.bloom = !s.bloom,
+            SettingKey::DayNight => s.day_night = !s.day_night,
             SettingKey::Antialiasing => {
                 s.antialiasing = match (s.antialiasing, up) {
                     (Antialiasing::Off, true) | (Antialiasing::Msaa4, false) => Antialiasing::Fxaa,
@@ -238,6 +276,15 @@ impl SettingKey {
                 s.view_distance_m = clamp_step(s.view_distance_m, 25, 75, 400);
             }
             SettingKey::UiScale => s.ui_scale_pct = clamp_step(s.ui_scale_pct, 10, 70, 160),
+            SettingKey::VolumeMaster => {
+                s.volume_master_pct = clamp_step(s.volume_master_pct, 10, 0, 100);
+            }
+            SettingKey::VolumeAmbience => {
+                s.volume_ambience_pct = clamp_step(s.volume_ambience_pct, 10, 0, 100);
+            }
+            SettingKey::VolumeEffects => {
+                s.volume_effects_pct = clamp_step(s.volume_effects_pct, 10, 0, 100);
+            }
             SettingKey::Autosave => {
                 let index = AUTOSAVE_CHOICES
                     .iter()
@@ -257,7 +304,11 @@ impl SettingKey {
     pub fn is_toggle(self) -> bool {
         matches!(
             self,
-            SettingKey::InvertY | SettingKey::Fullscreen | SettingKey::Vsync | SettingKey::Bloom
+            SettingKey::InvertY
+                | SettingKey::Fullscreen
+                | SettingKey::Vsync
+                | SettingKey::Bloom
+                | SettingKey::DayNight
         )
     }
 }
@@ -299,6 +350,13 @@ fn store_settings(settings: &Settings) -> Result<(), String> {
     fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+fn volume_label(pct: u32) -> String {
+    match pct {
+        0 => "coupé".to_string(),
+        n => format!("{n} %"),
+    }
+}
+
 pub struct SettingsPlugin;
 
 impl Plugin for SettingsPlugin {
@@ -309,13 +367,9 @@ impl Plugin for SettingsPlugin {
             .add_systems(
                 Update,
                 (
-                    (
-                        apply_window,
-                        apply_ui_scale,
-                        apply_shadows,
-                        persist_settings,
-                    )
+                    (apply_window, apply_shadows, persist_settings)
                         .run_if(resource_changed::<Settings>),
+                    apply_ui_scale,
                     apply_camera,
                 ),
             );
@@ -351,8 +405,16 @@ fn apply_window(settings: Res<Settings>, mut window: Single<&mut Window, With<Pr
     }
 }
 
-fn apply_ui_scale(settings: Res<Settings>, mut scale: ResMut<UiScale>) {
-    let wanted = settings.ui_scale_pct as f32 / 100.0;
+/// Échelle de l'interface : celle qui va à la taille de la fenêtre (voir
+/// [`auto_ui_scale`](crate::ui::theme::auto_ui_scale)), multipliée par le réglage du joueur.
+fn apply_ui_scale(
+    settings: Res<Settings>,
+    window: Option<Single<&Window, With<PrimaryWindow>>>,
+    mut scale: ResMut<UiScale>,
+) {
+    let Some(window) = window else { return };
+    let auto = crate::ui::theme::auto_ui_scale(Vec2::new(window.width(), window.height()));
+    let wanted = auto * settings.ui_scale_pct as f32 / 100.0;
     if (scale.0 - wanted).abs() > f32::EPSILON {
         scale.0 = wanted;
     }
@@ -512,6 +574,16 @@ mod tests {
     }
 
     #[test]
+    fn the_day_night_cycle_is_on_by_default_and_toggles() {
+        let mut s = Settings::default();
+        assert!(s.day_night);
+        SettingKey::DayNight.step(&mut s, 1);
+        assert!(!s.day_night);
+        assert_eq!(SettingKey::DayNight.value(&s), "non (toujours jour)");
+        assert!(SettingKey::DayNight.is_toggle());
+    }
+
+    #[test]
     fn old_files_missing_fields_get_defaults() {
         let s: Settings = ron::from_str("(fov_deg: 80)").unwrap();
         assert_eq!(s.fov_deg, 80);
@@ -526,6 +598,6 @@ mod tests {
             .iter()
             .map(|(_, keys)| keys.len())
             .sum();
-        assert_eq!(count, 12);
+        assert_eq!(count, 16);
     }
 }

@@ -4,17 +4,22 @@
 //! Indépendant du rendu : une machine continue de produire que le joueur la regarde
 //! ou non, et les entités Bevy ne font qu'afficher cet état.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::clock::SimClock;
-use super::energy::{GENERATOR_POWER_W, NetworkStats, PowerGrid, PowerNode};
+use super::energy::{AccumulatorBank, GENERATOR_POWER_W, NetworkStats, PowerGrid, PowerNode};
+use super::fluids::{
+    FluidKind, FluidNetworks, FluidPort, FluidSource, FluidSourceKind, FluidTank,
+    PIPE_MAX_LENGTH_M, PIPE_MIN_LENGTH_M, PIPES_PER_PORT, Pipe, PipeError, PortRole,
+};
 use super::generators::{FuelGenerator, GeneratorKind};
 use super::hub::Deliveries;
 use super::logistics::{CONVEYOR_MAX_LENGTH_M, CONVEYOR_MIN_LENGTH_M, Conveyor};
 use super::modules::{MachineStats, Module, ModuleError, ModuleKind};
 use super::production::{Crafter, CrafterKind, Extractor, Furnace, MachineState};
+use super::survey::SurveyStation;
 use crate::inventory::{Inventory, ItemKind};
-use crate::world::deposits::{Deposit, DepositId};
+use crate::world::deposits::{Deposit, DepositField, DepositId};
 use serde::{Deserialize, Serialize};
 
 /// Identifiant stable d'un bâtiment (jamais réutilisé, à sauvegarder en V0.1).
@@ -41,24 +46,76 @@ pub enum BuildingKind {
     Splitter,
     /// Trois entrées servies à tour de rôle, une sortie.
     Merger,
+    // Ateliers ajoutés à la suite : les sauvegardes écrivent le nom de la variante.
+    Press,
+    Lathe,
+    Foundry,
+    Winder,
+    Kiln,
+    // Fluides.
+    /// Pompe de captage : eau douce, au bord de l'eau.
+    WaterIntake,
+    /// Compresseur d'admission : air comprimé, n'importe où.
+    AirIntake,
+    /// Réservoir tampon : stocke un seul fluide.
+    FluidReservoir,
+    ProcessPlant,
+    Refinery,
+    ElectrolysisCell,
+    // Ateliers de précision.
+    Bench,
+    Autoclave,
+    Cleanroom,
+    /// Établi : fabrication manuelle des recettes débloquées.
+    Workbench,
+    /// Répartiteur intelligent : filtre et trop-plein sur ses trois sorties.
+    SmartSplitter,
+    /// Hall d'intégration spatiale : assemble fusées et équipements orbitaux.
+    Hangar,
+    /// Puits de gaz hélié : capte le gaz hélié d'une poche dédiée sur l'île.
+    HeliumWell,
+    /// Station de prospection : révèle les gisements dans son rayon sur la carte.
+    SurveyStation,
+    /// Banc d'accumulateurs : stocke le surplus électrique et couvre les déficits.
+    AccumulatorBank,
 }
 
 impl BuildingKind {
     /// Ordre d'affichage dans le menu de construction.
-    pub const ALL: [BuildingKind; 14] = [
+    pub const ALL: [BuildingKind; 34] = [
         BuildingKind::Extractor,
+        BuildingKind::SurveyStation,
         BuildingKind::BiomassBurner,
         BuildingKind::CoalGenerator,
+        BuildingKind::AccumulatorBank,
         BuildingKind::Generator,
+        BuildingKind::Workbench,
         BuildingKind::Furnace,
         BuildingKind::Crusher,
         BuildingKind::Mill,
+        BuildingKind::Press,
+        BuildingKind::Lathe,
+        BuildingKind::Foundry,
+        BuildingKind::Winder,
+        BuildingKind::Kiln,
+        BuildingKind::ProcessPlant,
+        BuildingKind::Refinery,
+        BuildingKind::ElectrolysisCell,
+        BuildingKind::Bench,
+        BuildingKind::Autoclave,
+        BuildingKind::Cleanroom,
+        BuildingKind::Hangar,
         BuildingKind::Assembler,
+        BuildingKind::WaterIntake,
+        BuildingKind::AirIntake,
+        BuildingKind::HeliumWell,
+        BuildingKind::FluidReservoir,
         BuildingKind::Storage,
         BuildingKind::Pole,
         BuildingKind::Hub,
         BuildingKind::Foundation,
         BuildingKind::Splitter,
+        BuildingKind::SmartSplitter,
         BuildingKind::Merger,
     ];
 
@@ -70,7 +127,9 @@ impl BuildingKind {
             BuildingKind::CoalGenerator => "Centrale à charbon",
             BuildingKind::Foundation => "Fondation",
             BuildingKind::Splitter => "Répartiteur",
+            BuildingKind::SmartSplitter => "Répartiteur intelligent",
             BuildingKind::Merger => "Fusionneur",
+            BuildingKind::Workbench => "Établi",
             BuildingKind::Furnace => "Four",
             BuildingKind::Storage => "Coffre",
             BuildingKind::Pole => "Poteau électrique",
@@ -78,6 +137,24 @@ impl BuildingKind {
             BuildingKind::Assembler => "Assembleur",
             BuildingKind::Crusher => "Broyeur",
             BuildingKind::Mill => "Laminoir",
+            BuildingKind::Press => "Presse d'emboutissage",
+            BuildingKind::Lathe => "Tour et fraiseuse",
+            BuildingKind::Foundry => "Fonderie à induction",
+            BuildingKind::Winder => "Bobineuse et métier à tisser",
+            BuildingKind::Kiln => "Four de verrerie",
+            BuildingKind::WaterIntake => "Pompe de captage",
+            BuildingKind::AirIntake => "Compresseur d'admission",
+            BuildingKind::HeliumWell => "Puits de gaz hélié",
+            BuildingKind::FluidReservoir => "Réservoir tampon",
+            BuildingKind::ProcessPlant => "Réacteur de procédé",
+            BuildingKind::Refinery => "Colonne de fractionnement",
+            BuildingKind::ElectrolysisCell => "Cuve d'électrolyse",
+            BuildingKind::Bench => "Banc d'alignement",
+            BuildingKind::Autoclave => "Autoclave à composites",
+            BuildingKind::Cleanroom => "Ligne de microfabrication",
+            BuildingKind::Hangar => "Hall d'intégration spatiale",
+            BuildingKind::SurveyStation => "Station de prospection",
+            BuildingKind::AccumulatorBank => "Banc d'accumulateurs",
         }
     }
 
@@ -96,27 +173,79 @@ impl BuildingKind {
             BuildingKind::Assembler => Some(CrafterKind::Assembler),
             BuildingKind::Crusher => Some(CrafterKind::Crusher),
             BuildingKind::Mill => Some(CrafterKind::Mill),
+            BuildingKind::Press => Some(CrafterKind::Press),
+            BuildingKind::Lathe => Some(CrafterKind::Lathe),
+            BuildingKind::Foundry => Some(CrafterKind::Foundry),
+            BuildingKind::Winder => Some(CrafterKind::Winder),
+            BuildingKind::Kiln => Some(CrafterKind::Kiln),
+            BuildingKind::ProcessPlant => Some(CrafterKind::ProcessPlant),
+            BuildingKind::Refinery => Some(CrafterKind::Refinery),
+            BuildingKind::ElectrolysisCell => Some(CrafterKind::ElectrolysisCell),
+            BuildingKind::Bench => Some(CrafterKind::Bench),
+            BuildingKind::Autoclave => Some(CrafterKind::Autoclave),
+            BuildingKind::Cleanroom => Some(CrafterKind::Cleanroom),
+            BuildingKind::Hangar => Some(CrafterKind::Hangar),
             _ => None,
         }
+    }
+
+    /// Pompe, compresseur ou puits de gaz correspondant.
+    pub fn fluid_source(self) -> Option<FluidSourceKind> {
+        match self {
+            BuildingKind::WaterIntake => Some(FluidSourceKind::Water),
+            BuildingKind::AirIntake => Some(FluidSourceKind::Air),
+            BuildingKind::HeliumWell => Some(FluidSourceKind::Helium),
+            _ => None,
+        }
+    }
+
+    /// Nombre de prises de fluide. Atelier : ses entrées de conduite, puis sa sortie de
+    /// conduite s'il en a une. Pompe / puits : une sortie. Réservoir : deux côtés, une seule cuve.
+    pub fn fluid_ports(self) -> u8 {
+        match self {
+            BuildingKind::WaterIntake | BuildingKind::AirIntake | BuildingKind::HeliumWell => 1,
+            BuildingKind::FluidReservoir => 2,
+            _ => match self.crafter() {
+                Some(c) => c.fluid_inputs() as u8 + u8::from(c.fluid_output()),
+                None => 0,
+            },
+        }
+    }
+
+    /// Rôle de la prise de fluide `port` (`None` si elle n'existe pas).
+    pub fn fluid_port_role(self, port: u8) -> Option<PortRole> {
+        if port >= self.fluid_ports() {
+            return None;
+        }
+        Some(match self {
+            BuildingKind::WaterIntake | BuildingKind::AirIntake | BuildingKind::HeliumWell => {
+                PortRole::Outlet
+            }
+            BuildingKind::FluidReservoir => PortRole::Buffer,
+            _ => {
+                let inlets = self.crafter().map_or(0, |c| c.fluid_inputs()) as u8;
+                if port < inlets {
+                    PortRole::Inlet
+                } else {
+                    PortRole::Outlet
+                }
+            }
+        })
     }
 
     /// Nombre de sorties où brancher un convoyeur (trois pour le répartiteur).
     pub fn output_ports(self) -> u8 {
         match self {
+            // Une colonne de fractionnement ne sort que des fluides.
+            _ if self.crafter().is_some() => {
+                u8::from(self.crafter().is_some_and(|c| c.item_output()))
+            }
             BuildingKind::Extractor
             | BuildingKind::Furnace
-            | BuildingKind::Assembler
-            | BuildingKind::Crusher
-            | BuildingKind::Mill
             | BuildingKind::Storage
             | BuildingKind::Merger => 1,
-            BuildingKind::Splitter => ROUTER_PORTS,
-            BuildingKind::Generator
-            | BuildingKind::Pole
-            | BuildingKind::Hub
-            | BuildingKind::BiomassBurner
-            | BuildingKind::CoalGenerator
-            | BuildingKind::Foundation => 0,
+            BuildingKind::Splitter | BuildingKind::SmartSplitter => ROUTER_PORTS,
+            _ => 0,
         }
     }
 
@@ -134,15 +263,11 @@ impl BuildingKind {
             | BuildingKind::Hub
             | BuildingKind::BiomassBurner
             | BuildingKind::CoalGenerator
-            | BuildingKind::Splitter => 1,
+            | BuildingKind::Splitter
+            | BuildingKind::SmartSplitter => 1,
             BuildingKind::Merger => ROUTER_PORTS,
-            BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
-                self.crafter().map_or(1, |c| c.inputs() as u8)
-            }
-            BuildingKind::Extractor
-            | BuildingKind::Generator
-            | BuildingKind::Pole
-            | BuildingKind::Foundation => 0,
+            _ if self.crafter().is_some() => self.crafter().map_or(1, |c| c.inputs() as u8),
+            _ => 0,
         }
     }
 
@@ -154,11 +279,8 @@ impl BuildingKind {
     /// Nombre d'emplacements de module (noyaux de production uniquement).
     pub fn module_slots(self) -> u8 {
         match self {
-            BuildingKind::Extractor
-            | BuildingKind::Furnace
-            | BuildingKind::Assembler
-            | BuildingKind::Crusher
-            | BuildingKind::Mill => 2,
+            BuildingKind::Extractor | BuildingKind::Furnace => 2,
+            _ if self.crafter().is_some() => 2,
             _ => 0,
         }
     }
@@ -171,7 +293,10 @@ impl BuildingKind {
                 | BuildingKind::Hub
                 | BuildingKind::Foundation
                 | BuildingKind::Splitter
+                | BuildingKind::SmartSplitter
                 | BuildingKind::Merger
+                | BuildingKind::FluidReservoir
+                | BuildingKind::Workbench
         )
     }
 }
@@ -183,6 +308,18 @@ impl CrafterKind {
             CrafterKind::Assembler => BuildingKind::Assembler,
             CrafterKind::Crusher => BuildingKind::Crusher,
             CrafterKind::Mill => BuildingKind::Mill,
+            CrafterKind::Press => BuildingKind::Press,
+            CrafterKind::Lathe => BuildingKind::Lathe,
+            CrafterKind::Foundry => BuildingKind::Foundry,
+            CrafterKind::Winder => BuildingKind::Winder,
+            CrafterKind::Kiln => BuildingKind::Kiln,
+            CrafterKind::ProcessPlant => BuildingKind::ProcessPlant,
+            CrafterKind::Refinery => BuildingKind::Refinery,
+            CrafterKind::ElectrolysisCell => BuildingKind::ElectrolysisCell,
+            CrafterKind::Bench => BuildingKind::Bench,
+            CrafterKind::Autoclave => BuildingKind::Autoclave,
+            CrafterKind::Cleanroom => BuildingKind::Cleanroom,
+            CrafterKind::Hangar => BuildingKind::Hangar,
         }
     }
 }
@@ -214,8 +351,20 @@ pub enum Machine {
     Foundation,
     /// Répartiteur : ses sorties sont servies à tour de rôle.
     Splitter(Router),
+    /// Répartiteur intelligent : filtre par sortie et trop-plein.
+    SmartSplitter(SmartRouter),
     /// Fusionneur : ses entrées sont servies à tour de rôle.
     Merger(Router),
+    /// Pompe de captage ou compresseur d'admission.
+    FluidSource(FluidSource),
+    /// Réservoir tampon : une cuve, sans énergie.
+    Reservoir(FluidTank),
+    /// Établi : pas d'état simulé, ouvre l'interface de fabrication manuelle.
+    Workbench,
+    /// Station de prospection : révèle les gisements dans son rayon.
+    SurveyStation(SurveyStation),
+    /// Banc d'accumulateurs : tampon d'énergie sur le réseau électrique.
+    AccumulatorBank(AccumulatorBank),
 }
 
 impl Machine {
@@ -234,7 +383,60 @@ impl Machine {
             Machine::Hub => BuildingKind::Hub,
             Machine::Foundation => BuildingKind::Foundation,
             Machine::Splitter(_) => BuildingKind::Splitter,
+            Machine::SmartSplitter(_) => BuildingKind::SmartSplitter,
             Machine::Merger(_) => BuildingKind::Merger,
+            Machine::FluidSource(f) => f.kind().building(),
+            Machine::Reservoir(_) => BuildingKind::FluidReservoir,
+            Machine::Workbench => BuildingKind::Workbench,
+            Machine::SurveyStation(_) => BuildingKind::SurveyStation,
+            Machine::AccumulatorBank(_) => BuildingKind::AccumulatorBank,
+        }
+    }
+
+    /// Cuve derrière la prise de fluide `port` (le réservoir a deux prises, une cuve).
+    pub fn fluid_tank(&self, port: u8) -> Option<&FluidTank> {
+        match self {
+            Machine::FluidSource(f) if port == 0 => Some(f.tank()),
+            Machine::Reservoir(tank) if port < 2 => Some(tank),
+            Machine::Crafter(c) => {
+                let inlets = c.kind().fluid_inputs() as u8;
+                if port < inlets {
+                    c.fluid_input(usize::from(port))
+                } else if port == inlets && c.kind().fluid_output() {
+                    Some(c.fluid_output())
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn fluid_tank_mut(&mut self, port: u8) -> Option<&mut FluidTank> {
+        match self {
+            Machine::FluidSource(f) if port == 0 => Some(f.tank_mut()),
+            Machine::Reservoir(tank) if port < 2 => Some(tank),
+            Machine::Crafter(c) => {
+                let inlets = c.kind().fluid_inputs() as u8;
+                if port < inlets {
+                    c.fluid_input_mut(usize::from(port))
+                } else if port == inlets && c.kind().fluid_output() {
+                    Some(c.fluid_output_mut())
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Fluide attendu par une prise d'entrée d'atelier, et la place qu'il lui reste.
+    fn fluid_wanted(&self, port: u8) -> Option<(FluidKind, u32)> {
+        match self {
+            Machine::Crafter(c) if (port as usize) < c.kind().fluid_inputs() && c.enabled => {
+                c.fluid_wanted(usize::from(port))
+            }
+            _ => None,
         }
     }
 
@@ -245,6 +447,9 @@ impl Machine {
             Machine::Furnace(f) => Some(f.state()),
             Machine::Crafter(a) => Some(a.state()),
             Machine::FuelGenerator(g) => Some(g.state()),
+            Machine::FluidSource(f) => Some(f.state()),
+            Machine::SurveyStation(s) => Some(s.state().machine_state()),
+            Machine::AccumulatorBank(a) => Some(a.state().machine_state()),
             _ => None,
         }
     }
@@ -284,6 +489,7 @@ impl Machine {
             Machine::Crafter(a) => a.insert(kind, 1) == 1,
             Machine::FuelGenerator(g) => g.insert(kind, 1) == 1,
             Machine::Splitter(r) | Machine::Merger(r) => r.accept(kind),
+            Machine::SmartSplitter(r) => r.accept(kind),
             Machine::Storage(inventory) => inventory.add(kind, 1) == 1,
             Machine::Hub => true,
             _ => false,
@@ -298,6 +504,8 @@ impl Machine {
             Machine::Extractor(e) if e.wants_power() => (0, e.power_demand_w()),
             Machine::Furnace(f) if f.wants_power() => (0, f.power_demand_w()),
             Machine::Crafter(a) if a.wants_power() => (0, a.power_demand_w()),
+            Machine::FluidSource(f) if f.wants_power() => (0, f.power_demand_w()),
+            Machine::SurveyStation(s) if s.wants_power() => (0, s.power_demand_w()),
             _ => (0, 0),
         }
     }
@@ -310,12 +518,18 @@ impl Machine {
             Machine::FuelGenerator(g) => g.enabled,
             Machine::Furnace(f) => f.enabled,
             Machine::Crafter(a) => a.enabled,
+            Machine::FluidSource(f) => f.enabled,
+            Machine::SurveyStation(s) => s.is_scanning(),
+            Machine::AccumulatorBank(a) => a.enabled,
             Machine::Storage(_)
             | Machine::Pole
             | Machine::Hub
             | Machine::Foundation
             | Machine::Splitter(_)
-            | Machine::Merger(_) => true,
+            | Machine::SmartSplitter(_)
+            | Machine::Merger(_)
+            | Machine::Reservoir(_)
+            | Machine::Workbench => true,
         }
     }
 
@@ -326,12 +540,18 @@ impl Machine {
             Machine::FuelGenerator(g) => g.enabled = on,
             Machine::Furnace(f) => f.enabled = on,
             Machine::Crafter(a) => a.enabled = on,
+            Machine::FluidSource(f) => f.enabled = on,
+            Machine::AccumulatorBank(a) => a.enabled = on,
             Machine::Storage(_)
             | Machine::Pole
             | Machine::Hub
             | Machine::Foundation
             | Machine::Splitter(_)
-            | Machine::Merger(_) => {}
+            | Machine::SmartSplitter(_)
+            | Machine::Merger(_)
+            | Machine::Reservoir(_)
+            | Machine::Workbench
+            | Machine::SurveyStation(_) => {}
         }
     }
 
@@ -375,6 +595,119 @@ impl Router {
 
     pub fn passed_total(&self) -> u64 {
         self.passed_total
+    }
+
+    fn accept(&mut self, kind: ItemKind) -> bool {
+        if self.queue.len() >= ROUTER_CAPACITY {
+            return false;
+        }
+        self.queue.push_back(kind);
+        true
+    }
+
+    fn take(&mut self) -> Option<ItemKind> {
+        let kind = self.queue.pop_front()?;
+        self.passed_total += 1;
+        Some(kind)
+    }
+
+    fn turn_of(&self, port: u8) -> u8 {
+        (port + ROUTER_PORTS - self.next % ROUTER_PORTS) % ROUTER_PORTS
+    }
+
+    fn served(&mut self, port: u8) {
+        self.next = (port + 1) % ROUTER_PORTS;
+    }
+}
+
+/// Règle d'acheminement d'une sortie d'un répartiteur intelligent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum SmartRule {
+    /// Accepte n'importe quel objet (après les sorties filtrées correspondantes).
+    #[default]
+    Any,
+    /// Sortie bloquée : aucun objet n'y est envoyé.
+    None,
+    /// Trop-plein : reçoit un objet si aucune sortie filtrée ni « tout » ne peut le prendre.
+    Overflow,
+    /// Filtre dédié à un type d'objet précis (prioritaire).
+    Filter(ItemKind),
+}
+
+impl SmartRule {
+    /// Priorité d'envoi pour `item` (`None` : la sortie refuse cet objet).
+    /// 0 = filtre exact, 1 = tout, 2 = trop-plein.
+    pub fn priority(self, item: ItemKind) -> Option<u8> {
+        match self {
+            SmartRule::Filter(kind) if kind == item => Some(0),
+            SmartRule::Any => Some(1),
+            SmartRule::Overflow => Some(2),
+            SmartRule::Filter(_) | SmartRule::None => None,
+        }
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            SmartRule::Any => "Tout".into(),
+            SmartRule::None => "Aucun".into(),
+            SmartRule::Overflow => "Trop-plein".into(),
+            SmartRule::Filter(kind) => {
+                let name = kind.name();
+                let mut chars = name.chars();
+                match chars.next() {
+                    Some(first) => first.to_uppercase().chain(chars).collect(),
+                    None => String::new(),
+                }
+            }
+        }
+    }
+}
+
+/// Répartiteur intelligent : file de 2 objets et règle indépendante par sortie
+/// (0 = avant, 1 = gauche, 2 = droite).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SmartRouter {
+    queue: std::collections::VecDeque<ItemKind>,
+    pub rules: [SmartRule; ROUTER_PORTS as usize],
+    next: u8,
+    passed_total: u64,
+}
+
+impl Default for SmartRouter {
+    fn default() -> Self {
+        Self {
+            queue: std::collections::VecDeque::new(),
+            rules: [SmartRule::Any; ROUTER_PORTS as usize],
+            next: 0,
+            passed_total: 0,
+        }
+    }
+}
+
+impl SmartRouter {
+    pub fn queue(&self) -> impl Iterator<Item = ItemKind> + '_ {
+        self.queue.iter().copied()
+    }
+
+    pub fn passed_total(&self) -> u64 {
+        self.passed_total
+    }
+
+    pub fn rule(&self, port: u8) -> SmartRule {
+        self.rules
+            .get(usize::from(port))
+            .copied()
+            .unwrap_or(SmartRule::None)
+    }
+
+    pub fn set_rule(&mut self, port: u8, rule: SmartRule) {
+        if let Some(slot) = self.rules.get_mut(usize::from(port)) {
+            *slot = rule;
+        }
+    }
+
+    fn peek(&self) -> Option<ItemKind> {
+        self.queue.front().copied()
     }
 
     fn accept(&mut self, kind: ItemKind) -> bool {
@@ -448,14 +781,26 @@ pub struct SimWorld {
     conveyors: BTreeMap<BuildingId, Conveyor>,
     /// Modules fixés sur les machines, même espace d'identifiants.
     modules: BTreeMap<BuildingId, Module>,
+    /// Conduites, même espace d'identifiants. Absentes des sauvegardes d'avant les fluides.
+    #[serde(default)]
+    pipes: BTreeMap<BuildingId, Pipe>,
     /// Livraisons cumulées de tous les hubs (recherches de l'arbre techno).
     deliveries: Deliveries,
+    /// Gisements repérés par les stations de prospection (affichés sur la carte en mode normal).
+    #[serde(default)]
+    surveyed_deposits: BTreeSet<DepositId>,
+    /// Relevés terminés pendant `step`, en attente de résolution contre les gisements du monde.
+    #[serde(skip)]
+    pending_scans: Vec<(BuildingId, f32, f32, f32)>,
     /// Recalculé au chargement (`after_load`) : jamais sauvegardé.
     #[serde(skip)]
     grid: PowerGrid,
     /// Incrémenté à chaque recalcul des réseaux (pour redessiner les câbles).
     #[serde(skip)]
     grid_version: u64,
+    /// Réseaux de conduites, recalculés comme les réseaux électriques.
+    #[serde(skip)]
+    fluid_networks: FluidNetworks,
 }
 
 impl SimWorld {
@@ -467,11 +812,23 @@ impl SimWorld {
     pub fn step(&mut self) {
         self.clock.advance();
         let now = self.clock.tick();
-        self.grid
-            .update_balance(self.buildings.iter().map(|(id, b)| {
+        let balances: Vec<(BuildingId, u64, u64)> = self
+            .buildings
+            .iter()
+            .map(|(id, b)| {
                 let (produced, demanded) = b.machine.power_balance();
                 (*id, produced, demanded)
-            }));
+            })
+            .collect();
+        self.grid.update_balance_with_accumulators(
+            balances,
+            self.buildings
+                .iter_mut()
+                .filter_map(|(&id, b)| match &mut b.machine {
+                    Machine::AccumulatorBank(a) => Some((id, a)),
+                    _ => None,
+                }),
+        );
         for (id, building) in &mut self.buildings {
             let power = self.grid.satisfaction_of(*id);
             match &mut building.machine {
@@ -479,15 +836,27 @@ impl SimWorld {
                 Machine::Furnace(f) => f.step(power),
                 Machine::Crafter(a) => a.step(power),
                 Machine::FuelGenerator(g) => g.step(self.grid.load_of(*id)),
+                Machine::FluidSource(f) => f.step(power),
+                Machine::SurveyStation(s) => {
+                    if s.step(power) {
+                        self.pending_scans
+                            .push((*id, building.x, building.z, s.radius_m()));
+                    }
+                }
                 Machine::Generator(_)
+                | Machine::AccumulatorBank(_)
                 | Machine::Storage(_)
                 | Machine::Pole
                 | Machine::Hub
                 | Machine::Foundation
                 | Machine::Splitter(_)
-                | Machine::Merger(_) => {}
+                | Machine::SmartSplitter(_)
+                | Machine::Merger(_)
+                | Machine::Reservoir(_)
+                | Machine::Workbench => {}
             }
         }
+        self.transfer_fluids();
         for conveyor in self.conveyors.values_mut() {
             conveyor.advance();
         }
@@ -518,19 +887,26 @@ impl SimWorld {
             }
         }
         // Chargements, groupés par source ; un répartiteur sert ses sorties à tour de rôle.
-        let mut departures: Vec<(BuildingId, u8, BuildingId)> = self
-            .conveyors
-            .iter()
-            .filter(|(_, c)| c.can_load())
-            .filter_map(|(id, c)| {
-                let turn = self
-                    .buildings
-                    .get(&c.from)?
-                    .machine
-                    .turn_of(c.from_port, true);
-                Some((c.from, turn, *id))
-            })
-            .collect();
+        // Les répartiteurs intelligents choisissent la sortie selon l'objet en tête de file
+        // (filtre exact → tout → trop-plein, puis tour de rôle) et retiennent l'objet sinon.
+        let mut smart_sources: Vec<BuildingId> = Vec::new();
+        let mut departures: Vec<(BuildingId, u8, BuildingId)> = Vec::new();
+        for (id, c) in &self.conveyors {
+            if !c.can_load() {
+                continue;
+            }
+            let Some(building) = self.buildings.get(&c.from) else {
+                continue;
+            };
+            if matches!(building.machine, Machine::SmartSplitter(_)) {
+                if !smart_sources.contains(&c.from) {
+                    smart_sources.push(c.from);
+                }
+            } else {
+                let turn = building.machine.turn_of(c.from_port, true);
+                departures.push((c.from, turn, *id));
+            }
+        }
         departures.sort();
         for (source_id, _, id) in departures {
             let conveyor = self.conveyors.get_mut(&id).expect("convoyeur listé");
@@ -539,6 +915,42 @@ impl SimWorld {
             {
                 conveyor.load(kind);
                 source.machine.served(conveyor.from_port, true);
+            }
+        }
+        smart_sources.sort();
+        for source_id in smart_sources {
+            // Au plus ROUTER_CAPACITY objets peuvent sortir pendant le même tick.
+            while let Some(Machine::SmartSplitter(router)) =
+                self.buildings.get(&source_id).map(|b| &b.machine)
+            {
+                let Some(front) = router.peek() else {
+                    break;
+                };
+                let chosen = self
+                    .conveyors
+                    .iter()
+                    .filter(|(_, c)| c.from == source_id && c.can_load())
+                    .filter_map(|(&belt_id, c)| {
+                        let prio = router.rule(c.from_port).priority(front)?;
+                        Some(((prio, router.turn_of(c.from_port), belt_id), c.from_port))
+                    })
+                    .min_by_key(|(key, _)| *key);
+                let Some(((_, _, belt_id), port)) = chosen else {
+                    // Aucune sortie autorisée et libre : l'objet reste en tête de file.
+                    break;
+                };
+                if let Some(Machine::SmartSplitter(router)) =
+                    self.buildings.get_mut(&source_id).map(|b| &mut b.machine)
+                    && let Some(kind) = router.take()
+                {
+                    self.conveyors
+                        .get_mut(&belt_id)
+                        .expect("convoyeur choisi")
+                        .load(kind);
+                    router.served(port);
+                } else {
+                    break;
+                }
             }
         }
     }
@@ -562,23 +974,39 @@ impl SimWorld {
         self.add(deposit.x, deposit.z, machine)
     }
 
+    /// Pose un puits de gaz hélié au centre d'une poche de gaz hélié.
+    pub fn add_helium_well(&mut self, deposit: &Deposit) -> BuildingId {
+        let machine =
+            Machine::FluidSource(FluidSource::on_deposit(FluidSourceKind::Helium, deposit.id));
+        self.add(deposit.x, deposit.z, machine)
+    }
+
     pub fn add_building(&mut self, kind: BuildingKind, x: f32, z: f32) -> Option<BuildingId> {
         let machine = match kind {
-            BuildingKind::Extractor => return None, // il faut un gisement
+            BuildingKind::Extractor | BuildingKind::HeliumWell => return None, // il faut un gisement / une poche
             BuildingKind::Generator => Machine::Generator(Generator { enabled: true }),
             BuildingKind::BiomassBurner | BuildingKind::CoalGenerator => {
                 Machine::FuelGenerator(FuelGenerator::new(kind.fuel_generator()?))
             }
             BuildingKind::Furnace => Machine::Furnace(Furnace::default()),
-            BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => {
-                Machine::Crafter(Crafter::new(kind.crafter()?))
-            }
+            _ if kind.crafter().is_some() => Machine::Crafter(Crafter::new(kind.crafter()?)),
             BuildingKind::Storage => Machine::Storage(Inventory::new(STORAGE_SLOTS)),
             BuildingKind::Pole => Machine::Pole,
             BuildingKind::Hub => Machine::Hub,
             BuildingKind::Foundation => Machine::Foundation,
             BuildingKind::Splitter => Machine::Splitter(Router::default()),
+            BuildingKind::SmartSplitter => Machine::SmartSplitter(SmartRouter::default()),
             BuildingKind::Merger => Machine::Merger(Router::default()),
+            BuildingKind::Workbench => Machine::Workbench,
+            BuildingKind::SurveyStation => Machine::SurveyStation(SurveyStation::default()),
+            BuildingKind::AccumulatorBank => Machine::AccumulatorBank(AccumulatorBank::new()),
+            BuildingKind::WaterIntake | BuildingKind::AirIntake => {
+                Machine::FluidSource(FluidSource::new(kind.fluid_source()?))
+            }
+            BuildingKind::FluidReservoir => {
+                Machine::Reservoir(FluidTank::new(crate::catalog::game::reservoir_capacity()))
+            }
+            _ => return None,
         };
         Some(self.add(x, z, machine))
     }
@@ -589,6 +1017,11 @@ impl SimWorld {
         if removed.is_some() {
             self.conveyors.retain(|_, c| c.from != id && c.to != id);
             self.modules.retain(|_, m| m.host != id);
+            let had_pipes = self.pipes.values().any(|p| p.touches(id));
+            self.pipes.retain(|_, p| !p.touches(id));
+            if had_pipes {
+                self.rebuild_fluid_networks();
+            }
             self.rebuild_grid();
         }
         removed
@@ -792,6 +1225,7 @@ impl SimWorld {
             }
         }
         self.rebuild_grid();
+        self.rebuild_fluid_networks();
     }
 
     /// Recalcule connexions et réseaux : seulement à la pose ou au retrait d'un bâtiment.
@@ -809,6 +1243,251 @@ impl SimWorld {
             .collect();
         self.grid = PowerGrid::build(&nodes);
         self.grid_version += 1;
+    }
+
+    // --- Fluides ---------------------------------------------------------------------
+
+    /// Recalcule les réseaux de conduites (à la pose ou au retrait d'une conduite).
+    fn rebuild_fluid_networks(&mut self) {
+        let reservoirs: Vec<(FluidPort, FluidPort)> = self
+            .buildings
+            .iter()
+            .filter(|(_, b)| matches!(b.machine, Machine::Reservoir(_)))
+            .map(|(&id, _)| {
+                (
+                    FluidPort {
+                        building: id,
+                        port: 0,
+                    },
+                    FluidPort {
+                        building: id,
+                        port: 1,
+                    },
+                )
+            })
+            .collect();
+        self.fluid_networks = FluidNetworks::rebuild(self.pipes.values(), reservoirs.into_iter());
+    }
+
+    /// Nombre de conduites branchées sur une prise.
+    pub fn pipes_on(&self, port: FluidPort) -> usize {
+        self.pipes
+            .values()
+            .flat_map(Pipe::ends)
+            .filter(|&end| end == port)
+            .count()
+    }
+
+    /// Fluide qui occupe le réseau de cette prise : celui des réservoirs, sinon celui des
+    /// sorties qui en contiennent. Une prise sans conduite compte seule (sa cuve).
+    pub fn network_fluid(&self, port: FluidPort) -> Option<FluidKind> {
+        let ports: Vec<FluidPort> = match self.fluid_networks.network_of(port) {
+            Some(n) => self.fluid_networks.ports(n).to_vec(),
+            None => vec![port],
+        };
+        self.fluid_of_ports(&ports)
+    }
+
+    fn fluid_of_ports(&self, ports: &[FluidPort]) -> Option<FluidKind> {
+        let content = |role: PortRole| {
+            ports.iter().find_map(|p| {
+                let machine = &self.buildings.get(&p.building)?.machine;
+                (machine.kind().fluid_port_role(p.port)? == role)
+                    .then(|| machine.fluid_tank(p.port)?.kind())
+                    .flatten()
+            })
+        };
+        content(PortRole::Buffer).or_else(|| content(PortRole::Outlet))
+    }
+
+    /// Vérifie qu'une conduite peut relier ces deux prises.
+    pub fn check_pipe(&self, a: FluidPort, b: FluidPort, length_m: f32) -> Result<(), PipeError> {
+        let (Some(ba), Some(bb)) = (
+            self.buildings.get(&a.building),
+            self.buildings.get(&b.building),
+        ) else {
+            return Err(PipeError::Missing);
+        };
+        if a.building == b.building {
+            return Err(PipeError::SameBuilding);
+        }
+        if ba.machine.kind().fluid_port_role(a.port).is_none()
+            || bb.machine.kind().fluid_port_role(b.port).is_none()
+        {
+            return Err(PipeError::NoSuchPort);
+        }
+        if self.pipes_on(a) >= PIPES_PER_PORT || self.pipes_on(b) >= PIPES_PER_PORT {
+            return Err(PipeError::PortFull);
+        }
+        if self.pipes.values().any(|p| {
+            let ends = p.ends();
+            ends == [a, b] || ends == [b, a]
+        }) {
+            return Err(PipeError::Duplicate);
+        }
+        if let (Some(fa), Some(fb)) = (self.network_fluid(a), self.network_fluid(b))
+            && fa != fb
+        {
+            return Err(PipeError::MixedFluids(fa, fb));
+        }
+        if length_m < PIPE_MIN_LENGTH_M {
+            Err(PipeError::TooShort)
+        } else if length_m > PIPE_MAX_LENGTH_M {
+            Err(PipeError::TooLong)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn add_pipe(
+        &mut self,
+        a: FluidPort,
+        b: FluidPort,
+        length_m: f32,
+    ) -> Result<BuildingId, PipeError> {
+        self.check_pipe(a, b, length_m)?;
+        let id = BuildingId(self.next_building);
+        self.next_building += 1;
+        self.pipes.insert(
+            id,
+            Pipe {
+                a: a.building,
+                a_port: a.port,
+                b: b.building,
+                b_port: b.port,
+                length_m,
+            },
+        );
+        self.rebuild_fluid_networks();
+        Ok(id)
+    }
+
+    /// Retire une conduite. Elle ne contient rien : aucun fluide n'est perdu.
+    pub fn remove_pipe(&mut self, id: BuildingId) -> Option<Pipe> {
+        let removed = self.pipes.remove(&id);
+        if removed.is_some() {
+            self.rebuild_fluid_networks();
+        }
+        removed
+    }
+
+    pub fn pipe(&self, id: BuildingId) -> Option<&Pipe> {
+        self.pipes.get(&id)
+    }
+
+    pub fn pipes(&self) -> impl Iterator<Item = (BuildingId, &Pipe)> {
+        self.pipes.iter().map(|(id, p)| (*id, p))
+    }
+
+    /// Un tick de transfert dans chaque réseau, dans un ordre fixe et en entiers :
+    /// sorties → entrées, surplus → réservoirs, réservoirs → entrées. Rien ne se perd :
+    /// chaque litre retiré d'une cuve est ajouté à une autre.
+    fn transfer_fluids(&mut self) {
+        for index in 0..self.fluid_networks.networks().len() {
+            let ports = self.fluid_networks.ports(index).to_vec();
+            let Some(fluid) = self.fluid_of_ports(&ports) else {
+                continue; // Rien à déplacer.
+            };
+            // (prise, quantité disponible ou place libre)
+            let mut outlets: Vec<(FluidPort, u32)> = Vec::new();
+            let mut inlets: Vec<(FluidPort, u32)> = Vec::new();
+            // Réservoirs : (prise, stock, place), une seule fois par bâtiment.
+            let mut buffers: Vec<(FluidPort, u32, u32)> = Vec::new();
+            for &port in &ports {
+                let Some(building) = self.buildings.get(&port.building) else {
+                    continue;
+                };
+                let machine = &building.machine;
+                match machine.kind().fluid_port_role(port.port) {
+                    Some(PortRole::Outlet) => {
+                        let tank = machine.fluid_tank(port.port).expect("prise de sortie");
+                        if tank.kind() == Some(fluid) {
+                            outlets.push((port, tank.amount()));
+                        }
+                    }
+                    Some(PortRole::Inlet) => {
+                        if let Some((wanted, space)) = machine.fluid_wanted(port.port)
+                            && wanted == fluid
+                            && space > 0
+                        {
+                            inlets.push((port, space));
+                        }
+                    }
+                    Some(PortRole::Buffer) => {
+                        if buffers.iter().any(|(p, _, _)| p.building == port.building) {
+                            continue;
+                        }
+                        let tank = machine.fluid_tank(port.port).expect("cuve du réservoir");
+                        let stock = if tank.kind() == Some(fluid) {
+                            tank.amount()
+                        } else {
+                            0
+                        };
+                        buffers.push((port, stock, tank.space_for(fluid)));
+                    }
+                    None => {}
+                }
+            }
+            // Mouvements nets par prise : négatif = retiré, positif = ajouté.
+            let mut moves: Vec<(FluidPort, i64)> = Vec::new();
+            let mut supply: u32 = outlets.iter().map(|o| o.1).sum();
+            let mut taken_from_outlets: u32 = 0;
+            // 1. Sorties → entrées.
+            for (port, space) in &mut inlets {
+                let given = (*space).min(supply);
+                if given > 0 {
+                    supply -= given;
+                    taken_from_outlets += given;
+                    *space -= given;
+                    moves.push((*port, i64::from(given)));
+                }
+            }
+            // 2. Surplus des sorties → réservoirs.
+            for (port, stock, space) in &mut buffers {
+                let given = (*space).min(supply);
+                if given > 0 {
+                    supply -= given;
+                    taken_from_outlets += given;
+                    *space -= given;
+                    *stock += given;
+                    moves.push((*port, i64::from(given)));
+                }
+            }
+            // 3. Réservoirs → entrées encore à remplir.
+            for (port, space) in &mut inlets {
+                for (buffer, stock, _) in &mut buffers {
+                    let given = (*space).min(*stock);
+                    if given > 0 {
+                        *stock -= given;
+                        *space -= given;
+                        moves.push((*buffer, -i64::from(given)));
+                        moves.push((*port, i64::from(given)));
+                    }
+                }
+            }
+            // Les sorties se vident dans l'ordre, de ce qui a été distribué.
+            for (port, available) in outlets {
+                let taken = available.min(taken_from_outlets);
+                if taken > 0 {
+                    taken_from_outlets -= taken;
+                    moves.push((port, -i64::from(taken)));
+                }
+            }
+            for (port, delta) in moves {
+                let tank = self
+                    .buildings
+                    .get_mut(&port.building)
+                    .and_then(|b| b.machine.fluid_tank_mut(port.port))
+                    .expect("cuve listée");
+                if delta > 0 {
+                    let added = tank.insert(fluid, delta as u32);
+                    debug_assert_eq!(i64::from(added), delta, "conservation des fluides");
+                } else {
+                    let removed = tank.take((-delta) as u32);
+                    debug_assert_eq!(i64::from(removed), -delta, "conservation des fluides");
+                }
+            }
+        }
     }
 
     pub fn building(&self, id: BuildingId) -> Option<&Building> {
@@ -864,16 +1543,51 @@ impl SimWorld {
             })
     }
 
-    /// Extracteur déjà posé sur ce gisement, s'il y en a un.
+    /// Extracteur ou puits de gaz déjà posé sur ce gisement, s'il y en a un.
     pub fn extractor_on(&self, deposit: DepositId) -> Option<BuildingId> {
-        self.extractors()
-            .find(|(_, e)| e.deposit == deposit)
-            .map(|(id, _)| id)
+        self.buildings.iter().find_map(|(&id, b)| match &b.machine {
+            Machine::Extractor(e) if e.deposit == deposit => Some(id),
+            Machine::FluidSource(f) if f.deposit() == Some(deposit) => Some(id),
+            _ => None,
+        })
     }
 
     /// Livraisons cumulées de tous les hubs.
     pub fn deliveries(&self) -> &Deliveries {
         &self.deliveries
+    }
+
+    /// Gisements déjà repérés par les stations de prospection.
+    pub fn surveyed_deposits(&self) -> &BTreeSet<DepositId> {
+        &self.surveyed_deposits
+    }
+
+    /// Enregistre les gisements trouvés par chaque relevé qui vient de s'achever.
+    /// Retourne `(gisements dans le rayon, nouveaux gisements)` par relevé terminé.
+    pub fn resolve_surveys(&mut self, deposits: &DepositField) -> Vec<(u32, u32)> {
+        let scans = std::mem::take(&mut self.pending_scans);
+        let mut results = Vec::with_capacity(scans.len());
+        for (id, x, z, radius) in scans {
+            let r2 = radius * radius;
+            let mut in_range = 0_u32;
+            let mut newly_found = 0_u32;
+            for d in deposits.near(x, z, radius) {
+                let (dx, dz) = (d.x - x, d.z - z);
+                if dx * dx + dz * dz <= r2 {
+                    in_range += 1;
+                    if self.surveyed_deposits.insert(d.id) {
+                        newly_found += 1;
+                    }
+                }
+            }
+            if let Some(Machine::SurveyStation(station)) =
+                self.buildings.get_mut(&id).map(|b| &mut b.machine)
+            {
+                station.record_result(in_range, newly_found);
+            }
+            results.push((in_range, newly_found));
+        }
+        results
     }
 
     /// Livre à la main `count` objets à un hub ; retourne `false` si ce n'est pas un hub.
@@ -1501,5 +2215,694 @@ mod tests {
         let (ea, eb) = (slow.extractor(a).unwrap(), fast.extractor(b).unwrap());
         assert_eq!(ea.produced_total(), eb.produced_total());
         assert_eq!(ea.output(), eb.output());
+    }
+}
+
+#[cfg(test)]
+mod fluid_tests {
+    use super::*;
+    use crate::catalog::game;
+    use crate::simulation::fluids::{FluidKind, PipeError};
+    use crate::simulation::production::{CraftRecipe, MachineState, TICKS_PER_MINUTE};
+
+    fn run(sim: &mut SimWorld, ticks: u32) {
+        for _ in 0..ticks {
+            sim.step();
+        }
+    }
+
+    fn port(building: BuildingId, port: u8) -> FluidPort {
+        FluidPort { building, port }
+    }
+
+    fn recipe(id: &str) -> CraftRecipe {
+        game::craft_by_id(id).unwrap_or_else(|| panic!("recette {id} en jeu"))
+    }
+
+    /// Générateur, poteau, pompe de captage et réacteur réglé sur l'eau filtrée, reliés.
+    fn water_line() -> (SimWorld, BuildingId, BuildingId, BuildingId) {
+        let mut sim = SimWorld::default();
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        let pole = sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let intake = sim
+            .add_building(BuildingKind::WaterIntake, 10.0, 0.0)
+            .unwrap();
+        let plant = sim
+            .add_building(BuildingKind::ProcessPlant, 5.0, 8.0)
+            .unwrap();
+        assert!(
+            sim.crafter_mut(plant)
+                .unwrap()
+                .set_recipe(recipe("MakeFilteredWater"))
+        );
+        sim.add_pipe(port(intake, 0), port(plant, 0), 9.0).unwrap();
+        (sim, pole, intake, plant)
+    }
+
+    fn intake(sim: &SimWorld, id: BuildingId) -> &FluidSource {
+        match &sim.building(id).unwrap().machine {
+            Machine::FluidSource(f) => f,
+            _ => panic!("pompe"),
+        }
+    }
+
+    fn crafter(sim: &SimWorld, id: BuildingId) -> &crate::simulation::production::Crafter {
+        match &sim.building(id).unwrap().machine {
+            Machine::Crafter(c) => c,
+            _ => panic!("atelier"),
+        }
+    }
+
+    /// Eau pompée = eau consommée par les lots + eau encore dans les cuves.
+    fn water_is_conserved(sim: &SimWorld, intake_id: BuildingId, plant: BuildingId) {
+        let pumped = intake(sim, intake_id).produced_total();
+        let plant = crafter(sim, plant);
+        let used = plant.crafted_total() * 15;
+        let held = u64::from(intake(sim, intake_id).tank().amount())
+            + u64::from(plant.fluid_input(0).unwrap().amount());
+        assert_eq!(pumped, used + held, "conservation de l'eau");
+    }
+
+    #[test]
+    fn ports_follow_the_recipes_of_each_machine() {
+        assert_eq!(BuildingKind::WaterIntake.fluid_ports(), 1);
+        assert_eq!(BuildingKind::FluidReservoir.fluid_ports(), 2);
+        // Réacteur : deux entrées de fluide et une sortie ; colonne : une entrée, une sortie
+        // et pas de sortie sur tapis.
+        assert_eq!(BuildingKind::ProcessPlant.fluid_ports(), 3);
+        assert_eq!(BuildingKind::Refinery.fluid_ports(), 2);
+        assert_eq!(BuildingKind::Refinery.output_ports(), 0);
+        assert_eq!(BuildingKind::Refinery.input_ports(), 1);
+        // Le tour reçoit l'émulsion d'usinage par une conduite.
+        assert_eq!(BuildingKind::Lathe.fluid_ports(), 1);
+        assert_eq!(BuildingKind::Furnace.fluid_ports(), 0);
+    }
+
+    #[test]
+    fn pumped_water_becomes_filtered_water_without_loss() {
+        let (mut sim, _, intake_id, plant) = water_line();
+        run(&mut sim, TICKS_PER_MINUTE);
+        assert_eq!(intake(&sim, intake_id).produced_total(), 120);
+        let made = crafter(&sim, plant).crafted_total();
+        assert!(made >= 6, "{made} lots en une minute");
+        let output = crafter(&sim, plant).fluid_output().stack().unwrap();
+        assert_eq!(output.kind, game::fluid_by_id("FilteredWater").unwrap());
+        assert_eq!(u64::from(output.amount), made * 12);
+        water_is_conserved(&sim, intake_id, plant);
+    }
+
+    #[test]
+    fn a_full_network_blocks_its_producers_and_loses_nothing() {
+        // La sortie du réacteur n'est reliée à rien : elle se remplit, puis tout s'arrête.
+        let (mut sim, _, intake_id, plant) = water_line();
+        run(&mut sim, 5 * TICKS_PER_MINUTE);
+        assert_eq!(crafter(&sim, plant).state(), MachineState::OutputFull);
+        // 8 lots de 12 L : un neuvième ne tiendrait pas dans la cuve de 100 L.
+        assert_eq!(crafter(&sim, plant).crafted_total(), 8);
+        assert_eq!(intake(&sim, intake_id).state(), MachineState::OutputFull);
+        water_is_conserved(&sim, intake_id, plant);
+        // Bloquée, la pompe ne demande plus de courant.
+        assert!(!intake(&sim, intake_id).wants_power());
+    }
+
+    #[test]
+    fn a_power_cut_keeps_progress_and_fluids() {
+        let (mut sim, pole, intake_id, plant) = water_line();
+        run(&mut sim, 30 * 20);
+        let before = (
+            intake(&sim, intake_id).produced_total(),
+            crafter(&sim, plant).crafted_total(),
+            crafter(&sim, plant).progress_fraction(),
+        );
+        sim.remove(pole);
+        run(&mut sim, 30 * 20);
+        assert_eq!(intake(&sim, intake_id).state(), MachineState::NoPower);
+        let during = (
+            intake(&sim, intake_id).produced_total(),
+            crafter(&sim, plant).crafted_total(),
+            crafter(&sim, plant).progress_fraction(),
+        );
+        assert_eq!(before, during);
+        water_is_conserved(&sim, intake_id, plant);
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0);
+        run(&mut sim, 30 * 20);
+        assert!(crafter(&sim, plant).crafted_total() > before.1);
+        water_is_conserved(&sim, intake_id, plant);
+    }
+
+    #[test]
+    fn a_reservoir_takes_the_surplus_and_gives_it_back() {
+        let mut sim = SimWorld::default();
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let pump = sim
+            .add_building(BuildingKind::WaterIntake, 10.0, 0.0)
+            .unwrap();
+        let tank = sim
+            .add_building(BuildingKind::FluidReservoir, 20.0, 0.0)
+            .unwrap();
+        sim.add_pipe(port(pump, 0), port(tank, 0), 9.0).unwrap();
+        run(&mut sim, TICKS_PER_MINUTE);
+        let stored = sim
+            .building(tank)
+            .unwrap()
+            .machine
+            .fluid_tank(1)
+            .unwrap()
+            .amount();
+        assert_eq!(stored, 120, "tout le débit d'une minute est stocké");
+        // Le réacteur branché de l'autre côté du réservoir puise dans la réserve, pompe
+        // éteinte.
+        sim.building_mut(pump).unwrap().machine.set_enabled(false);
+        let plant = sim
+            .add_building(BuildingKind::ProcessPlant, 5.0, 8.0)
+            .unwrap();
+        sim.crafter_mut(plant)
+            .unwrap()
+            .set_recipe(recipe("MakeFilteredWater"));
+        sim.add_pipe(port(tank, 1), port(plant, 0), 15.0).unwrap();
+        run(&mut sim, TICKS_PER_MINUTE);
+        let made = crafter(&sim, plant).crafted_total();
+        let left = sim
+            .building(tank)
+            .unwrap()
+            .machine
+            .fluid_tank(0)
+            .unwrap()
+            .amount();
+        let waiting = crafter(&sim, plant).fluid_input(0).unwrap().amount();
+        assert_eq!(made, 8, "120 L font 8 lots de 15 L");
+        assert_eq!(u64::from(left + waiting) + made * 15, 120);
+    }
+
+    #[test]
+    fn a_network_carries_a_single_fluid() {
+        let mut sim = SimWorld::default();
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let water = sim
+            .add_building(BuildingKind::WaterIntake, 10.0, 0.0)
+            .unwrap();
+        let air = sim.add_building(BuildingKind::AirIntake, 0.0, 8.0).unwrap();
+        let tank = sim
+            .add_building(BuildingKind::FluidReservoir, 20.0, 0.0)
+            .unwrap();
+        sim.add_pipe(port(water, 0), port(tank, 0), 9.0).unwrap();
+        run(&mut sim, 40);
+        assert_eq!(
+            sim.network_fluid(port(tank, 1)),
+            Some(FluidKind::FreshWater)
+        );
+        assert_eq!(
+            sim.check_pipe(port(air, 0), port(tank, 1), 12.0),
+            Err(PipeError::MixedFluids(
+                FluidKind::CompressedAir,
+                FluidKind::FreshWater
+            ))
+        );
+        assert_eq!(
+            sim.check_pipe(port(water, 0), port(tank, 0), 9.0),
+            Err(PipeError::Duplicate)
+        );
+        assert_eq!(
+            sim.check_pipe(port(water, 0), port(tank, 1), 41.0),
+            Err(PipeError::TooLong)
+        );
+        assert_eq!(
+            sim.check_pipe(port(water, 1), port(tank, 1), 5.0),
+            Err(PipeError::NoSuchPort)
+        );
+    }
+
+    #[test]
+    fn helium_well_feeds_refinery_and_survives_save_reload() {
+        let mut sim = SimWorld::default();
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let pocket = Deposit {
+            id: DepositId(99),
+            kind: crate::world::deposits::ResourceKind::Helium,
+            purity: crate::world::deposits::Purity::Normal,
+            x: 10.0,
+            z: 0.0,
+            radius: 3.0,
+        };
+        let well = sim.add_helium_well(&pocket);
+        assert_eq!(sim.extractor_on(pocket.id), Some(well));
+        assert_eq!(
+            sim.add_building(BuildingKind::HeliumWell, 0.0, 0.0),
+            None,
+            "un puits exige une poche de gaz"
+        );
+        let refinery = sim.add_building(BuildingKind::Refinery, 10.0, 8.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 10.0, 4.0).unwrap();
+        sim.crafter_mut(refinery)
+            .unwrap()
+            .set_recipe(recipe("MakeHeliumGas"));
+        sim.add_pipe(port(well, 0), port(refinery, 0), 8.0).unwrap();
+        // 30 Nm³/min → en 2 minutes, 60 Nm³ de WellGas, de quoi raffiner plusieurs lots de 14 Nm³.
+        run(&mut sim, 2 * TICKS_PER_MINUTE);
+        let refined = crafter(&sim, refinery).crafted_total();
+        assert!(refined >= 3, "hélium purifié produit : {refined}");
+        let out_tank = crafter(&sim, refinery).fluid_output();
+        assert_eq!(
+            out_tank.kind(),
+            crate::catalog::game::fluid_by_id("HeliumGas")
+        );
+        assert!(out_tank.amount() >= 30);
+
+        let saved = ron::to_string(&sim).unwrap();
+        let loaded: SimWorld = ron::from_str(&saved).unwrap();
+        assert_eq!(loaded.extractor_on(pocket.id), Some(well));
+        assert_eq!(crafter(&loaded, refinery).crafted_total(), refined);
+    }
+
+    #[test]
+    fn hangar_crafts_avionics_rack_and_unlocks_orbital_extraction() {
+        let mut sim = SimWorld::default();
+        // Le hall consomme 160 kW : deux générateurs (200 kW) pour tourner à pleine puissance.
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Generator, 0.0, 4.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let hangar = sim.add_building(BuildingKind::Hangar, 10.0, 0.0).unwrap();
+        let rack_recipe = recipe("MakeAvionicsRack");
+        assert!(sim.crafter_mut(hangar).unwrap().set_recipe(rack_recipe));
+        for &(item, count) in rack_recipe.inputs() {
+            assert_eq!(sim.crafter_mut(hangar).unwrap().insert(item, count), count);
+        }
+        run(&mut sim, rack_recipe.duration_ticks());
+        let output = crafter(&sim, hangar).output();
+        assert_eq!(
+            output.kind(),
+            crate::catalog::game::item_by_id("AvionicsRack")
+        );
+        assert_eq!(output.count(), 1);
+    }
+
+    #[test]
+    fn survey_station_scans_deduplicates_persists_after_dismantle_and_reload() {
+        use crate::world::deposits::DepositField;
+        use crate::world::generation::{HeightField, WorldGenConfig, WorldSeed};
+        use crate::world::rocks::{RockConfig, RockField};
+
+        let seed = WorldSeed(42);
+        let field = HeightField::generate(seed, &WorldGenConfig::default());
+        let rocks = RockField::generate(seed, &field, &RockConfig::default());
+        let deposits = DepositField::generate_world(seed, &field, &rocks);
+        let first = &deposits.all()[0];
+        let second = deposits
+            .all()
+            .iter()
+            .find(|d| {
+                let dx = d.x - first.x;
+                let dz = d.z - first.z;
+                dx * dx + dz * dz > 140.0 * 140.0
+            })
+            .expect("second gisement éloigné");
+
+        let mut sim = SimWorld::default();
+        // Un simple brûleur à biomasse suffit pour les 1 kW de la station.
+        let burner = sim
+            .add_building(BuildingKind::BiomassBurner, first.x - 4.0, first.z)
+            .unwrap();
+        if let Some(Machine::FuelGenerator(g)) = sim.building_mut(burner).map(|b| &mut b.machine) {
+            g.insert(ItemKind::Biomass, 10);
+        }
+        sim.add_building(BuildingKind::Pole, first.x, first.z)
+            .unwrap();
+        let station = sim
+            .add_building(BuildingKind::SurveyStation, first.x + 4.0, first.z)
+            .unwrap();
+
+        // Au repos : demande nulle.
+        sim.step();
+        assert_eq!(sim.network_stats(station).unwrap().demanded_w, 0);
+
+        // Lancer un relevé : consomme 1 kW et termine exactement au bout de 200 ticks.
+        if let Some(Machine::SurveyStation(s)) = sim.building_mut(station).map(|b| &mut b.machine) {
+            assert!(s.start_scan());
+        }
+        sim.step();
+        assert_eq!(sim.network_stats(station).unwrap().demanded_w, 1_000);
+        assert!(sim.resolve_surveys(&deposits).is_empty());
+        for _ in 0..199 {
+            sim.step();
+        }
+        let first_results = sim.resolve_surveys(&deposits);
+        assert_eq!(first_results.len(), 1);
+        assert!(first_results[0].1 >= 1);
+        assert!(sim.surveyed_deposits().contains(&first.id));
+        let count_after_first = sim.surveyed_deposits().len();
+
+        // Second relevé au même endroit : aucun doublon, 0 nouveau gisement.
+        if let Some(Machine::SurveyStation(s)) = sim.building_mut(station).map(|b| &mut b.machine) {
+            assert!(s.start_scan());
+        }
+        for _ in 0..200 {
+            sim.step();
+        }
+        let overlap = sim.resolve_surveys(&deposits);
+        assert_eq!(overlap[0].1, 0);
+        assert_eq!(sim.surveyed_deposits().len(), count_after_first);
+
+        // Démontage de la station : les relevés restent acquis.
+        sim.remove(station);
+        assert!(sim.surveyed_deposits().contains(&first.id));
+
+        // Nouvelle station près du second gisement.
+        sim.add_building(BuildingKind::Generator, second.x - 4.0, second.z)
+            .unwrap();
+        sim.add_building(BuildingKind::Pole, second.x, second.z)
+            .unwrap();
+        let station2 = sim
+            .add_building(BuildingKind::SurveyStation, second.x + 4.0, second.z)
+            .unwrap();
+        if let Some(Machine::SurveyStation(s)) = sim.building_mut(station2).map(|b| &mut b.machine)
+        {
+            assert!(s.start_scan());
+        }
+        for _ in 0..200 {
+            sim.step();
+        }
+        let second_results = sim.resolve_surveys(&deposits);
+        assert!(second_results[0].1 >= 1);
+        assert!(sim.surveyed_deposits().contains(&first.id));
+        assert!(sim.surveyed_deposits().contains(&second.id));
+
+        // Sauvegarde et rechargement RON : les deux gisements sont retrouvés.
+        let saved = ron::to_string(&sim).unwrap();
+        let loaded: SimWorld = ron::from_str(&saved).unwrap();
+        assert_eq!(loaded.surveyed_deposits(), sim.surveyed_deposits());
+    }
+
+    #[test]
+    fn accumulator_charges_on_surplus_powers_furnace_for_60s_and_persists_exact_joules() {
+        let mut sim = SimWorld::default();
+        // Brûleur à biomasse (80 kW) : la charge du banc doit brûler du combustible.
+        let burner = sim
+            .add_building(BuildingKind::BiomassBurner, 0.0, 0.0)
+            .unwrap();
+        if let Some(Machine::FuelGenerator(g)) = sim.building_mut(burner).map(|b| &mut b.machine) {
+            g.insert(ItemKind::Biomass, 10);
+        }
+        let pole = sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let bank = sim
+            .add_building(BuildingKind::AccumulatorBank, 10.0, 0.0)
+            .unwrap();
+        let furnace = sim.add_building(BuildingKind::Furnace, 5.0, 5.0).unwrap();
+
+        fn bank_ref(sim: &SimWorld, id: BuildingId) -> &AccumulatorBank {
+            match &sim.building(id).unwrap().machine {
+                Machine::AccumulatorBank(a) => a,
+                _ => unreachable!(),
+            }
+        }
+        assert_eq!(bank_ref(&sim, bank).stored_j(), 0, "vide à la pose");
+        assert_eq!(bank_ref(&sim, bank).capacity_j(), 3_000_000);
+
+        // 1. Charge à 50 kW (30 s = 600 ticks → mi-charge exacte : 1 500 000 J).
+        for _ in 0..600 {
+            sim.step();
+        }
+        assert_eq!(bank_ref(&sim, bank).stored_j(), 1_500_000);
+        assert_eq!(bank_ref(&sim, bank).flow_w(), 50_000);
+        // Le brûleur a bien brûlé du combustible pour charger le banc.
+        if let Machine::FuelGenerator(g) = &sim.building(burner).unwrap().machine {
+            assert!(
+                g.burned_total() >= 1,
+                "la charge doit consommer du combustible"
+            );
+        }
+
+        // Sauvegarde à mi-charge : exactement le même nombre de joules après rechargement.
+        let saved = ron::to_string(&sim).unwrap();
+        let loaded: SimWorld = ron::from_str(&saved).unwrap();
+        assert_eq!(bank_ref(&loaded, bank).stored_j(), 1_500_000);
+
+        // 2. Isoler le banc (retrait du poteau) : l'énergie stockée est conservée.
+        sim.remove(pole);
+        for _ in 0..100 {
+            sim.step();
+        }
+        assert_eq!(bank_ref(&sim, bank).stored_j(), 1_500_000);
+        assert_eq!(bank_ref(&sim, bank).flow_w(), 0);
+
+        // Reconnecter et terminer la charge jusqu'à 3 MJ (600 ticks de plus).
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        for _ in 0..600 {
+            sim.step();
+        }
+        assert_eq!(bank_ref(&sim, bank).stored_j(), 3_000_000);
+
+        // 3. Couper le brûleur, alimenter un four (50 kW) : tient exactement 60 s (1 200 ticks)
+        //    à 100 % d'alimentation, puis tombe à 0 % dès le tick 1 201.
+        sim.building_mut(burner).unwrap().machine.set_enabled(false);
+        sim.furnace_mut(furnace)
+            .unwrap()
+            .insert(ItemKind::IronOre, 50);
+        for tick in 1..=1_200 {
+            sim.step();
+            assert_eq!(
+                sim.network_stats(furnace).unwrap().satisfaction,
+                1000,
+                "tick {tick} : le banc doit couvrir les 50 kW du four"
+            );
+        }
+        assert_eq!(bank_ref(&sim, bank).stored_j(), 0);
+        // Tick suivant : réserve vide → plus d'alimentation.
+        sim.step();
+        assert_eq!(sim.network_stats(furnace).unwrap().satisfaction, 0);
+    }
+
+    #[test]
+    fn two_accumulators_never_charge_each_other_and_machines_have_priority() {
+        let mut sim = SimWorld::default();
+        let generator = sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let bank_a = sim
+            .add_building(BuildingKind::AccumulatorBank, 10.0, 0.0)
+            .unwrap();
+        // Charger bank_a à 1 MJ (20 s = 400 ticks à 50 kW).
+        for _ in 0..400 {
+            sim.step();
+        }
+        // Couper le générateur et ajouter un second banc vide sur le même réseau.
+        sim.building_mut(generator)
+            .unwrap()
+            .machine
+            .set_enabled(false);
+        let bank_b = sim
+            .add_building(BuildingKind::AccumulatorBank, 5.0, 5.0)
+            .unwrap();
+        for _ in 0..200 {
+            sim.step();
+        }
+        let stored = |sim: &SimWorld, id: BuildingId| match &sim.building(id).unwrap().machine {
+            Machine::AccumulatorBank(a) => a.stored_j(),
+            _ => unreachable!(),
+        };
+        assert_eq!(stored(&sim, bank_a), 1_000_000);
+        assert_eq!(stored(&sim, bank_b), 0, "aucun transfert entre bancs");
+
+        // Priorité aux machines : générateur 100 kW + deux fours (2 × 50 kW = 100 kW) →
+        // surplus nul, les machines tournent à 100 % et les bancs ne chargent rien.
+        sim.building_mut(generator)
+            .unwrap()
+            .machine
+            .set_enabled(true);
+        let f1 = sim.add_building(BuildingKind::Furnace, 5.0, -5.0).unwrap();
+        let f2 = sim.add_building(BuildingKind::Furnace, 2.0, -5.0).unwrap();
+        sim.furnace_mut(f1).unwrap().insert(ItemKind::IronOre, 20);
+        sim.furnace_mut(f2).unwrap().insert(ItemKind::IronOre, 20);
+        for _ in 0..40 {
+            sim.step();
+            assert_eq!(sim.network_stats(f1).unwrap().satisfaction, 1000);
+        }
+        assert_eq!(stored(&sim, bank_a), 1_000_000);
+        assert_eq!(stored(&sim, bank_b), 0);
+    }
+
+    #[test]
+    fn removing_a_pipe_or_splitting_a_network_loses_nothing() {
+        let (mut sim, _, intake_id, plant) = water_line();
+        run(&mut sim, 20 * 20);
+        let pipe = sim.pipes().next().unwrap().0;
+        sim.remove_pipe(pipe);
+        // Débranchée, la pompe remplit sa cuve (120 L/min pour 100 L) puis s'arrête.
+        run(&mut sim, TICKS_PER_MINUTE);
+        water_is_conserved(&sim, intake_id, plant);
+        assert_eq!(intake(&sim, intake_id).tank().amount(), 100);
+        // Démonter la pompe emporte sa conduite, pas plus.
+        sim.add_pipe(port(intake_id, 0), port(plant, 0), 9.0)
+            .unwrap();
+        sim.remove(intake_id);
+        assert_eq!(sim.pipes().count(), 0);
+    }
+
+    #[test]
+    fn saving_mid_flow_resumes_exactly() {
+        let (mut straight, _, _, _) = water_line();
+        let (mut saved, _, _, _) = water_line();
+        run(&mut straight, 2 * TICKS_PER_MINUTE);
+        run(&mut saved, 37 * 20 + 7);
+        let text = ron::to_string(&saved).unwrap();
+        let mut loaded: SimWorld = ron::from_str(&text).unwrap();
+        loaded.after_load();
+        run(&mut loaded, 2 * TICKS_PER_MINUTE - (37 * 20 + 7));
+        assert_eq!(
+            ron::to_string(&loaded).unwrap(),
+            ron::to_string(&straight).unwrap()
+        );
+    }
+
+    /// La chaîne qui ouvrait le mur : pétrole brut → charge → huile de base → cartouche.
+    #[test]
+    fn crude_oil_becomes_cutting_oil_cartridges() {
+        let mut sim = SimWorld::default();
+        sim.add_building(BuildingKind::Generator, 0.0, 0.0).unwrap();
+        sim.add_building(BuildingKind::Generator, 0.0, 3.0).unwrap();
+        sim.add_building(BuildingKind::Pole, 5.0, 0.0).unwrap();
+        let feed = sim.add_building(BuildingKind::Refinery, 10.0, 0.0).unwrap();
+        let oil = sim.add_building(BuildingKind::Refinery, 5.0, 8.0).unwrap();
+        let plant = sim
+            .add_building(BuildingKind::ProcessPlant, 5.0, -8.0)
+            .unwrap();
+        sim.crafter_mut(feed)
+            .unwrap()
+            .set_recipe(recipe("MakePetroFeed"));
+        sim.crafter_mut(oil)
+            .unwrap()
+            .set_recipe(recipe("MakeBaseOil"));
+        sim.crafter_mut(plant)
+            .unwrap()
+            .set_recipe(recipe("MakeCuttingOilCartridge"));
+        // Colonne : entrée de fluide 0, sortie 1. Réacteur : entrées 0 et 1, sortie 2.
+        sim.add_pipe(port(feed, 1), port(oil, 0), 9.0).unwrap();
+        sim.add_pipe(port(oil, 1), port(plant, 0), 16.0).unwrap();
+        let crude = game::item_by_id("CrudeOil").unwrap();
+        let pipe_section = game::item_by_id("PipeSection").unwrap();
+        assert_eq!(sim.crafter_mut(feed).unwrap().insert(crude, 40), 40);
+        assert_eq!(sim.crafter_mut(plant).unwrap().insert(pipe_section, 10), 10);
+        run(&mut sim, 3 * TICKS_PER_MINUTE);
+        let cartridges = crafter(&sim, plant).output().stack().unwrap();
+        assert_eq!(cartridges.kind.id(), "CuttingOilCartridge");
+        assert!(cartridges.count >= 2);
+    }
+
+    #[test]
+    fn smart_splitter_filters_overflows_and_conserves_items() {
+        let mut sim = SimWorld::default();
+        let source = sim.add_building(BuildingKind::Storage, 0.0, 0.0).unwrap();
+        let smart = sim
+            .add_building(BuildingKind::SmartSplitter, 0.0, 6.0)
+            .unwrap();
+        let gear_chest = sim.add_building(BuildingKind::Storage, 0.0, 12.0).unwrap();
+        let circuit_chest = sim.add_building(BuildingKind::Storage, -6.0, 6.0).unwrap();
+        let overflow_chest = sim.add_building(BuildingKind::Storage, 6.0, 6.0).unwrap();
+
+        // Port 0 = Avant (engrenages), Port 1 = Gauche (circuits), Port 2 = Droite (trop-plein).
+        if let Some(Machine::SmartSplitter(router)) =
+            sim.building_mut(smart).map(|b| &mut b.machine)
+        {
+            router.set_rule(0, SmartRule::Filter(ItemKind::IronGear));
+            router.set_rule(1, SmartRule::Filter(ItemKind::Circuit));
+            router.set_rule(2, SmartRule::Overflow);
+        }
+        sim.add_conveyor(source, 0, smart, 0, 3.0).unwrap();
+        sim.add_conveyor(smart, 0, gear_chest, 0, 3.0).unwrap();
+        sim.add_conveyor(smart, 1, circuit_chest, 0, 3.0).unwrap();
+        sim.add_conveyor(smart, 2, overflow_chest, 0, 3.0).unwrap();
+
+        // Remplir le coffre d'engrenages presque à fond (il ne reste que 5 places).
+        if let Some(Machine::Storage(inv)) = sim.building_mut(gear_chest).map(|b| &mut b.machine) {
+            inv.add(ItemKind::Stone, STORAGE_SLOTS as u32 * 100 - 100);
+            inv.add(ItemKind::IronGear, 95);
+        }
+        if let Some(Machine::Storage(inv)) = sim.building_mut(source).map(|b| &mut b.machine) {
+            inv.add(ItemKind::IronGear, 12);
+            inv.add(ItemKind::Circuit, 6);
+        }
+
+        for _ in 0..800 {
+            sim.step();
+        }
+        let count = |sim: &SimWorld, id, kind| match &sim.building(id).unwrap().machine {
+            Machine::Storage(inv) => inv.count(kind),
+            _ => 0,
+        };
+        // Les 6 circuits vont tous dans circuit_chest.
+        assert_eq!(count(&sim, circuit_chest, ItemKind::Circuit), 6);
+        assert_eq!(count(&sim, circuit_chest, ItemKind::IronGear), 0);
+        // 5 engrenages remplissent gear_chest (95 + 5 = 100), le reste part sur le tapis ou en trop-plein.
+        assert_eq!(count(&sim, gear_chest, ItemKind::IronGear), 100);
+        assert_eq!(count(&sim, gear_chest, ItemKind::Circuit), 0);
+        let overflow_gears = count(&sim, overflow_chest, ItemKind::IronGear);
+        assert!(
+            overflow_gears > 0,
+            "le surplus d'engrenages doit passer au trop-plein"
+        );
+        assert_eq!(count(&sim, overflow_chest, ItemKind::Circuit), 0);
+
+        // Conservation exacte : tout est soit dans les coffres, soit encore sur un tapis / dans le routeur.
+        let in_belts_and_router = sim
+            .conveyors()
+            .flat_map(|(_, c)| c.items().map(|(k, _)| k))
+            .chain(match &sim.building(smart).unwrap().machine {
+                Machine::SmartSplitter(r) => r.queue().collect::<Vec<_>>(),
+                _ => Vec::new(),
+            })
+            .filter(|&k| k == ItemKind::IronGear)
+            .count() as u32;
+        assert_eq!(5 + overflow_gears + in_belts_and_router, 12);
+
+        // Aller-retour RON : les règles sont conservées.
+        let saved = ron::ser::to_string(&sim).unwrap();
+        let loaded: SimWorld = ron::from_str(&saved).unwrap();
+        let Machine::SmartSplitter(r) = &loaded.building(smart).unwrap().machine else {
+            panic!("répartiteur intelligent attendu");
+        };
+        assert_eq!(r.rule(0), SmartRule::Filter(ItemKind::IronGear));
+        assert_eq!(r.rule(1), SmartRule::Filter(ItemKind::Circuit));
+        assert_eq!(r.rule(2), SmartRule::Overflow);
+    }
+
+    #[test]
+    fn smart_splitter_holds_items_when_all_rules_block_and_resumes_on_rule_change() {
+        let mut sim = SimWorld::default();
+        let source = sim.add_building(BuildingKind::Storage, 0.0, 0.0).unwrap();
+        let smart = sim
+            .add_building(BuildingKind::SmartSplitter, 0.0, 6.0)
+            .unwrap();
+        let dest = sim.add_building(BuildingKind::Storage, 0.0, 12.0).unwrap();
+        if let Some(Machine::SmartSplitter(router)) =
+            sim.building_mut(smart).map(|b| &mut b.machine)
+        {
+            router.set_rule(0, SmartRule::Filter(ItemKind::Circuit));
+        }
+        sim.add_conveyor(source, 0, smart, 0, 2.0).unwrap();
+        sim.add_conveyor(smart, 0, dest, 0, 2.0).unwrap();
+        if let Some(Machine::Storage(inv)) = sim.building_mut(source).map(|b| &mut b.machine) {
+            inv.add(ItemKind::IronPlate, 4);
+        }
+        for _ in 0..200 {
+            sim.step();
+        }
+        // Bloqué : aucune plaque ne passe par un filtre Circuit.
+        let dest_count = |sim: &SimWorld| match &sim.building(dest).unwrap().machine {
+            Machine::Storage(inv) => inv.count(ItemKind::IronPlate),
+            _ => 0,
+        };
+        assert_eq!(dest_count(&sim), 0);
+
+        // Changement de règle à chaud : les plaques retenues repartent aussitôt.
+        if let Some(Machine::SmartSplitter(router)) =
+            sim.building_mut(smart).map(|b| &mut b.machine)
+        {
+            router.set_rule(0, SmartRule::Filter(ItemKind::IronPlate));
+        }
+        for _ in 0..300 {
+            sim.step();
+        }
+        assert_eq!(dest_count(&sim), 4);
     }
 }

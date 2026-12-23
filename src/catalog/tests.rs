@@ -2,15 +2,16 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::inventory::ItemKind;
-use crate::simulation::production::{CraftRecipe, Crafter, FULL_POWER};
+use crate::simulation::fluids::FluidKind;
+use crate::simulation::production::{CraftRecipe, Crafter, CrafterKind, FULL_POWER};
 
 /// Les fichiers livrés avec le jeu sont valides.
 #[test]
 fn shipped_catalog_is_valid() {
     let catalog = Catalog::embedded().unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(catalog.recipes.len(), 347, "{}", catalog.summary());
-    assert_eq!(catalog.buildings.len(), 42);
-    assert_eq!(catalog.technologies.len(), 49);
+    assert_eq!(catalog.buildings.len(), 43);
+    assert_eq!(catalog.technologies.len(), 53);
     assert_eq!(catalog.chapters.len(), 5);
     assert_eq!(catalog.routes.len(), 4);
 }
@@ -303,15 +304,20 @@ fn every_belt_item_and_workshop_recipe_is_in_game() {
     let workshop = c
         .recipes
         .iter()
-        .filter(|r| ["Assembler", "Crusher", "Mill"].contains(&c.building(r.machine).id.as_str()))
         .filter(|r| {
-            r.inputs
+            CrafterKind::ALL
                 .iter()
-                .chain([&r.output])
-                .all(|q| c.item(q.item).transport == Transport::Belt)
+                .any(|k| format!("{:?}", k.building()) == c.building(r.machine).id)
         })
+        // Recettes à fluides et à gabarit comprises.
         .count();
     assert_eq!(CraftRecipe::all().count(), workshop);
+    let pipe = c
+        .items
+        .iter()
+        .filter(|i| i.transport == Transport::Pipe)
+        .count();
+    assert_eq!(FluidKind::all().count(), pipe);
     assert!(workshop > CraftRecipe::CORE_IDS.len());
 }
 
@@ -337,7 +343,11 @@ fn items_and_recipes_are_saved_under_their_catalog_id() {
 #[test]
 fn a_recipe_only_known_from_the_data_can_be_crafted() {
     let recipe = CraftRecipe::all()
-        .find(|r| !CraftRecipe::CORE_IDS.contains(&r.id()))
+        .find(|r| {
+            !CraftRecipe::CORE_IDS.contains(&r.id())
+                && r.fluid_inputs().is_empty()
+                && r.output().item().is_some()
+        })
         .unwrap();
     let mut crafter = Crafter::new(recipe.machine());
     assert!(crafter.set_recipe(recipe));
@@ -347,7 +357,7 @@ fn a_recipe_only_known_from_the_data_can_be_crafted() {
     for _ in 0..recipe.duration_ticks() {
         crafter.step(FULL_POWER);
     }
-    let (kind, count) = recipe.output();
+    let (kind, count) = recipe.output().item().unwrap();
     assert_eq!(crafter.output().kind(), Some(kind));
     assert_eq!(crafter.output().count(), count);
 

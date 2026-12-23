@@ -55,6 +55,16 @@ impl Default for MapView {
     }
 }
 
+impl MapView {
+    /// Centre et zoome la carte sur un point du monde (ex. machine en panne depuis la supervision).
+    pub fn focus_on(&mut self, x: f32, z: f32) {
+        self.center = Vec2::new(x, z);
+        self.zoom = 10.0;
+        self.follow = false;
+        self.drag_from = None;
+    }
+}
+
 /// Panneau de la carte, rempli par [`update`] à la première image.
 #[derive(Component)]
 pub(super) struct MapPanel;
@@ -184,6 +194,7 @@ fn deposit_color(kind: ResourceKind) -> Color {
         ResourceKind::RockSalt => Color::srgb(0.95, 0.72, 0.70),
         ResourceKind::Graphite => Color::srgb(0.33, 0.35, 0.42),
         ResourceKind::Magnesite => Color::srgb(0.76, 0.88, 0.74),
+        ResourceKind::Helium => Color::srgb(0.42, 0.88, 0.84),
     }
 }
 
@@ -213,6 +224,28 @@ fn marker(x: f32, z: f32, size_m: f32, px_size: f32, round: bool, color: Color) 
     )
 }
 
+/// Zone de portée d'une station de prospection sur la carte (en pourcentage du canevas,
+/// donc redimensionnée automatiquement avec le zoom).
+fn survey_circle(x: f32, z: f32, radius_m: f32, size_m: f32) -> impl Bundle {
+    let half = size_m / 2.0;
+    let diameter_pct = (2.0 * radius_m) / size_m * 100.0;
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Percent((x - radius_m + half) / size_m * 100.0),
+            top: Val::Percent((z - radius_m + half) / size_m * 100.0),
+            width: Val::Percent(diameter_pct),
+            height: Val::Percent(diameter_pct),
+            border: UiRect::all(Val::Px(1.5)),
+            border_radius: BorderRadius::all(Val::Percent(50.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.22, 0.78, 0.92, 0.14)),
+        BorderColor::all(Color::srgba(0.32, 0.88, 1.0, 0.72)),
+        Pickable::IGNORE,
+    )
+}
+
 /// Remplit le panneau de la carte (une fois, à son ouverture).
 fn fill(
     commands: &mut Commands,
@@ -220,120 +253,163 @@ fn fill(
     image: &MapImage,
     size_m: f32,
     buildings: &crate::building::Buildings,
-    deposits: Option<&Deposits>,
+    deposits: &Deposits,
+    surveyed: &std::collections::BTreeSet<crate::world::deposits::DepositId>,
+    creative: bool,
 ) {
-    commands.entity(panel).insert(MapFilled).with_children(|panel| {
-        panel
-            .spawn(Node {
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceBetween,
-                ..default()
-            })
-            .with_children(|header| {
-                header.spawn(text("Carte de l'île", 24.0, Color::WHITE));
-                header.spawn((MapCursorLabel, text("", 16.0, ACCENT)));
-            });
-        panel
-            .spawn((
-                MapViewport,
-                RelativeCursorPosition::default(),
-                Node {
-                    flex_grow: 1.0,
-                    min_height: Val::Px(0.0),
-                    overflow: Overflow::clip(),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+    let survey_radius = crate::catalog::game::survey_radius_m() as f32;
+    let surveyed_count = surveyed.len();
+    commands
+        .entity(panel)
+        .insert(MapFilled)
+        .with_children(|panel| {
+            panel
+                .spawn(Node {
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::SpaceBetween,
                     ..default()
-                },
-                BackgroundColor(SEA),
-            ))
-            .with_children(|viewport| {
-                viewport
-                    .spawn((
-                        MapCanvas,
-                        ImageNode::new(image.handle.clone()),
-                        Node {
-                            position_type: PositionType::Absolute,
-                            ..default()
-                        },
-                        Pickable::IGNORE,
-                    ))
-                    .with_children(|canvas| {
-                        if let Some(deposits) = deposits {
-                            for d in deposits.0.all() {
-                                canvas.spawn(marker(d.x, d.z, size_m, 7.0, true, deposit_color(d.kind)));
+                })
+                .with_children(|header| {
+                    header.spawn(text("Carte de l'île", FONT_TITLE, Color::WHITE));
+                    header.spawn((MapCursorLabel, text("", FONT_BODY, ACCENT)));
+                });
+            panel
+                .spawn((
+                    MapViewport,
+                    RelativeCursorPosition::default(),
+                    Node {
+                        flex_grow: 1.0,
+                        min_height: Val::Px(0.0),
+                        overflow: Overflow::clip(),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(RADIUS)),
+                        ..default()
+                    },
+                    BackgroundColor(SEA),
+                    BorderColor::all(PANEL_EDGE),
+                ))
+                .with_children(|viewport| {
+                    viewport
+                        .spawn((
+                            MapCanvas,
+                            ImageNode::new(image.handle.clone()),
+                            Node {
+                                position_type: PositionType::Absolute,
+                                ..default()
+                            },
+                            Pickable::IGNORE,
+                        ))
+                        .with_children(|canvas| {
+                            // Prévisualisation des zones couvertes par les stations posées.
+                            for (_, b) in buildings.0.iter() {
+                                if b.kind == BuildingKind::SurveyStation {
+                                    canvas.spawn(survey_circle(b.x, b.z, survey_radius, size_m));
+                                }
                             }
-                        }
-                        for (_, b) in buildings.0.iter() {
-                            let color = if b.kind == BuildingKind::Hub {
-                                Color::srgb(0.98, 0.80, 0.30)
-                            } else {
-                                Color::srgb(0.95, 0.95, 0.92)
-                            };
-                            canvas.spawn(marker(b.x, b.z, size_m, 11.0, false, color));
-                        }
-                        // Joueur : disque blanc et « nez » dans la direction regardée.
-                        canvas
-                            .spawn((
-                                MapPlayer,
-                                Node {
-                                    position_type: PositionType::Absolute,
-                                    width: Val::Px(16.0),
-                                    height: Val::Px(16.0),
-                                    margin: UiRect {
-                                        left: Val::Px(-8.0),
-                                        top: Val::Px(-8.0),
-                                        ..default()
-                                    },
-                                    justify_content: JustifyContent::Center,
-                                    ..default()
-                                },
-                                UiTransform::default(),
-                                Pickable::IGNORE,
-                            ))
-                            .with_children(|arrow| {
-                                arrow.spawn((
+                            for d in deposits.0.all() {
+                                if creative || surveyed.contains(&d.id) {
+                                    canvas.spawn(marker(
+                                        d.x,
+                                        d.z,
+                                        size_m,
+                                        7.0,
+                                        true,
+                                        deposit_color(d.kind),
+                                    ));
+                                }
+                            }
+                            for (_, b) in buildings.0.iter() {
+                                let color = match b.kind {
+                                    BuildingKind::Hub => Color::srgb(0.98, 0.80, 0.30),
+                                    BuildingKind::SurveyStation => Color::srgb(0.28, 0.85, 0.96),
+                                    _ => Color::srgb(0.95, 0.95, 0.92),
+                                };
+                                canvas.spawn(marker(b.x, b.z, size_m, 11.0, false, color));
+                            }
+                            // Joueur : disque blanc et « nez » dans la direction regardée.
+                            canvas
+                                .spawn((
+                                    MapPlayer,
                                     Node {
                                         position_type: PositionType::Absolute,
-                                        width: Val::Px(4.0),
-                                        height: Val::Px(11.0),
-                                        top: Val::Px(-7.0),
-                                        border_radius: BorderRadius::all(Val::Px(2.0)),
-                                        ..default()
-                                    },
-                                    BackgroundColor(Color::srgb(0.95, 0.25, 0.20)),
-                                ));
-                                arrow.spawn((
-                                    Node {
                                         width: Val::Px(16.0),
                                         height: Val::Px(16.0),
-                                        border: UiRect::all(Val::Px(2.0)),
-                                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                                        margin: UiRect {
+                                            left: Val::Px(-8.0),
+                                            top: Val::Px(-8.0),
+                                            ..default()
+                                        },
+                                        justify_content: JustifyContent::Center,
                                         ..default()
                                     },
-                                    BackgroundColor(Color::srgb(0.95, 0.25, 0.20)),
-                                    BorderColor::all(Color::WHITE),
-                                ));
-                            });
-                    });
-            });
-        let teleport = if cfg!(debug_assertions) {
-            " · clic droit : s'y téléporter (debug)"
-        } else {
-            ""
-        };
-        let deposits_hint = if deposits.is_some() {
-            " · gisements affichés (créatif)"
-        } else {
-            ""
-        };
-        panel.spawn(text(
-            format!(
-                "Molette : zoom · glisser ou flèches : déplacer · F : recentrer · M ou Échap : fermer{teleport}{deposits_hint}"
-            ),
-            13.0,
-            MUTED,
-        ));
-    });
+                                    UiTransform::default(),
+                                    Pickable::IGNORE,
+                                ))
+                                .with_children(|arrow| {
+                                    arrow.spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            width: Val::Px(4.0),
+                                            height: Val::Px(11.0),
+                                            top: Val::Px(-7.0),
+                                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.95, 0.25, 0.20)),
+                                    ));
+                                    arrow.spawn((
+                                        Node {
+                                            width: Val::Px(16.0),
+                                            height: Val::Px(16.0),
+                                            border: UiRect::all(Val::Px(2.0)),
+                                            border_radius: BorderRadius::all(Val::Px(8.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::srgb(0.95, 0.25, 0.20)),
+                                        BorderColor::all(Color::WHITE),
+                                    ));
+                                });
+                        });
+                });
+            let mut hints: Vec<(&str, &str)> = vec![
+                ("Molette", "zoom"),
+                ("Glisser / Flèches", "déplacer"),
+                ("F", "recentrer"),
+                ("M", "fermer"),
+            ];
+            if cfg!(debug_assertions) {
+                hints.push(("Clic droit", "téléporter (debug)"));
+            }
+            panel
+                .spawn(Node {
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                })
+                .with_children(|footer| {
+                    spawn_hints(footer, &hints);
+                    let status = if creative {
+                        "Gisements affichés (créatif)".to_string()
+                    } else if surveyed_count == 0 {
+                        "Aucun gisement relevé — pose une station de prospection".to_string()
+                    } else if surveyed_count == 1 {
+                        "1 gisement relevé".to_string()
+                    } else {
+                        format!("{surveyed_count} gisements relevés")
+                    };
+                    footer.spawn(text(
+                        status,
+                        FONT_SMALL,
+                        if creative || surveyed_count > 0 {
+                            ACCENT
+                        } else {
+                            MUTED
+                        },
+                    ));
+                });
+        });
 }
 
 /// Données du monde lues par la carte.
@@ -343,6 +419,7 @@ pub(super) struct MapWorld<'w> {
     params: Res<'w, WorldParams>,
     terrain: Res<'w, Terrain>,
     session: Res<'w, GameSession>,
+    sim: Res<'w, Simulation>,
     buildings: Res<'w, crate::building::Buildings>,
     deposits: Res<'w, Deposits>,
 }
@@ -355,6 +432,7 @@ pub(super) struct MapInput<'w, 's> {
     time: Res<'w, Time>,
     wheel: MessageReader<'w, 's, MouseWheel>,
     window: Single<'w, 's, &'static Window, With<PrimaryWindow>>,
+    ui_scale: Res<'w, UiScale>,
 }
 
 /// Nœuds de la carte.
@@ -388,6 +466,7 @@ pub(super) fn update(
         params,
         terrain,
         session,
+        sim,
         buildings,
         deposits,
     } = world;
@@ -410,8 +489,16 @@ pub(super) fn update(
     let half = size_m / 2.0;
     if let Ok(panel) = unfilled.single() {
         if let Some(image) = image {
-            let deposits = session.creative.then_some(&*deposits);
-            fill(&mut commands, panel, &image, size_m, &buildings, deposits);
+            fill(
+                &mut commands,
+                panel,
+                &image,
+                size_m,
+                &buildings,
+                &deposits,
+                sim.world.surveyed_deposits(),
+                session.creative,
+            );
         }
         if view.follow {
             let p = player.0.translation;
@@ -452,7 +539,8 @@ pub(super) fn update(
     }
     let ppm_now = base * view.zoom;
 
-    let screen = window.cursor_position();
+    // Curseur en pixels d'interface, comme le cadre.
+    let screen = window.cursor_position().map(|c| c / input.ui_scale.0);
     if mouse.pressed(MouseButton::Left) && (cursor.cursor_over || view.drag_from.is_some()) {
         if let (Some(from), Some(now)) = (view.drag_from, screen) {
             let delta = now - from;
@@ -524,17 +612,22 @@ pub(super) fn update(
                     .biome_at(w.x, w.y)
                     .filter(|_| altitude >= 0.0)
                     .map_or(String::new(), |b| format!("{} · ", b.name()));
-                // Gisement sous le curseur (créatif : ils sont affichés).
+                // Gisement sous le curseur (créatif : tous ; normal : ceux relevés).
+                let surveyed = sim.world.surveyed_deposits();
                 let deposit = deposits
                     .0
                     .all()
                     .iter()
-                    .filter(|_| session.creative)
+                    .filter(|d| session.creative || surveyed.contains(&d.id))
                     .map(|d| (d, Vec2::new(d.x, d.z).distance(w) * ppm_now))
                     .filter(|&(_, pixels)| pixels <= 8.0)
                     .min_by(|a, b| a.1.total_cmp(&b.1))
                     .map_or(String::new(), |(d, _)| {
-                        format!("{} ({}) · ", d.kind.deposit_name(), d.purity.name())
+                        if d.kind.is_gas_pocket() {
+                            format!("{} · ", d.kind.deposit_name())
+                        } else {
+                            format!("{} ({}) · ", d.kind.deposit_name(), d.purity.name())
+                        }
                     });
                 format!(
                     "{deposit}{biome}x {:.0} · z {:.0} · {} · à {}",

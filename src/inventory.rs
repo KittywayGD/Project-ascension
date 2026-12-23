@@ -132,9 +132,9 @@ impl ItemKind {
         [channel(0), channel(8), channel(16)]
     }
 
-    /// Minerai extrait d'un gisement de cette ressource.
-    pub fn ore_of(resource: ResourceKind) -> Self {
-        match resource {
+    /// Minerai extrait d'un gisement de cette ressource (`None` pour une poche de gaz).
+    pub fn ore_of(resource: ResourceKind) -> Option<Self> {
+        Some(match resource {
             ResourceKind::Iron => ItemKind::IronOre,
             ResourceKind::Copper => ItemKind::CopperOre,
             ResourceKind::Gold => ItemKind::GoldOre,
@@ -150,7 +150,8 @@ impl ItemKind {
             ResourceKind::RockSalt => ItemKind::RockSalt,
             ResourceKind::Graphite => ItemKind::FlakeGraphite,
             ResourceKind::Magnesite => ItemKind::Magnesite,
-        }
+            ResourceKind::Helium => return None,
+        })
     }
 
     pub fn name(self) -> &'static str {
@@ -353,6 +354,17 @@ impl Inventory {
         &self.slots
     }
 
+    /// Agrandit l'inventaire jusqu'à `slot_count` cases (ne réduit jamais).
+    /// Retourne `true` si des cases ont été ajoutées.
+    pub fn expand_to(&mut self, slot_count: usize) -> bool {
+        if slot_count > self.slots.len() {
+            self.slots.resize(slot_count, None);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn count(&self, kind: ItemKind) -> u32 {
         self.slots
             .iter()
@@ -451,6 +463,18 @@ impl Inventory {
         }
     }
 
+    /// Comme `move_part`, dans le même inventaire.
+    pub fn move_part_within(&mut self, from: usize, to: usize, amount: u32) -> u32 {
+        let Some(stack) = self.slot(from).filter(|_| from != to) else {
+            return 0;
+        };
+        let wanted = amount.min(self.space_at(to, stack.kind));
+        let taken = self.take_at(from, wanted);
+        let added = self.add_at(to, stack.kind, taken);
+        debug_assert_eq!(taken, added, "conservation des objets");
+        added
+    }
+
     /// Retire jusqu'à `amount` objets de ce type (des dernières cases vers les premières).
     /// Retourne le nombre réellement retiré.
     pub fn remove(&mut self, kind: ItemKind, amount: u32) -> u32 {
@@ -479,6 +503,25 @@ pub fn move_between(from: &mut Inventory, from_index: usize, to: &mut Inventory,
     if let (Some(a), Some(b)) = (from.slots.get_mut(from_index), to.slots.get_mut(to_index)) {
         merge_or_swap(a, b);
     }
+}
+
+/// Déplace au plus `amount` objets d'une case vers une autre, vide ou du même type ; jamais
+/// d'échange. Retourne le nombre déplacé.
+pub fn move_part(
+    from: &mut Inventory,
+    from_index: usize,
+    to: &mut Inventory,
+    to_index: usize,
+    amount: u32,
+) -> u32 {
+    let Some(stack) = from.slot(from_index) else {
+        return 0;
+    };
+    let wanted = amount.min(to.space_at(to_index, stack.kind));
+    let taken = from.take_at(from_index, wanted);
+    let added = to.add_at(to_index, stack.kind, taken);
+    debug_assert_eq!(taken, added, "conservation des objets");
+    added
 }
 
 /// Règle commune du glisser-déposer entre deux cases :
@@ -642,6 +685,34 @@ pub fn take_from_slot(from: &mut MachineSlot, to: &mut Inventory) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn half_a_stack_moves_without_swapping_or_losing_anything() {
+        let mut inv = Inventory::new(3);
+        inv.add_at(0, ItemKind::IronOre, 7);
+        inv.add_at(2, ItemKind::CopperOre, 4);
+        // Moitié arrondie au-dessus : 4 sur 7.
+        assert_eq!(inv.move_part_within(0, 1, 7_u32.div_ceil(2)), 4);
+        assert_eq!(inv.slot(0).unwrap().count, 3);
+        assert_eq!(inv.slot(1).unwrap().count, 4);
+        // Vers une case d'un autre type : rien ne bouge, pas d'échange.
+        assert_eq!(inv.move_part_within(0, 2, 2), 0);
+        assert_eq!(inv.slot(2).unwrap().kind, ItemKind::CopperOre);
+        assert_eq!(inv.move_part_within(0, 0, 2), 0, "même case");
+
+        let mut chest = Inventory::new(2);
+        assert_eq!(move_part(&mut inv, 1, &mut chest, 0, 1), 1);
+        assert_eq!(
+            move_part(&mut inv, 1, &mut chest, 0, 10),
+            3,
+            "pas plus que la pile"
+        );
+        assert!(inv.slot(1).is_none());
+        assert_eq!(
+            inv.count(ItemKind::IronOre) + chest.count(ItemKind::IronOre),
+            7
+        );
+    }
 
     #[test]
     fn add_fills_existing_stacks_before_empty_slots() {

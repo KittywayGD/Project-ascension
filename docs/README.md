@@ -80,6 +80,7 @@ Limites connues : [`docs/known-issues.md`](docs/known-issues.md).
 | `cargo dev -- --seed 42 --showcase` | Usine vitrine qui fabrique tous les objets ; `--showcase=chests` pour des coffres au lieu des lignes longue distance |
 | `cargo dev -- --seed 42 --demo --screenshot screenshots/vue.png` | Prend les vues fixes (usine, détail, paysage, carte, menus, puis chaque biome au sol et en l'air) puis quitte (voir [`docs/visual-style.md`](docs/visual-style.md)) |
 | `cargo run --release -- --seed 42 --demo --screenshot shots/v.png --bench` | Mêmes vues, tenues 4 fois plus longtemps : FPS moyen et pire frame de chaque vue dans les logs (voir [`docs/known-issues.md`](docs/known-issues.md)) |
+| `cargo dev -- --seed 42 --demo --window 1280x720 --screenshot shots/v.png --views machine,construction` | Fenêtre de la taille donnée (vérifier l'interface en fenêtré) et seulement les vues nommées (`machine`, `inventaire`, `construction`, `options`, `pause`…) |
 | `cargo dev -- --title-screenshot screenshots/titre.png` | Capture l'écran titre puis quitte |
 | `cargo test --features dev stress -- --ignored --nocapture` | Test de charge (1 000 bâtiments) |
 | `cargo run --release` | Lance une build optimisée (plus longue à compiler) |
@@ -97,6 +98,7 @@ Les touches sont **physiques** : sur un clavier AZERTY, W/A/S/D correspondent au
 | Souris | Regarder autour |
 | Z Q S D (AZERTY) / W A S D (QWERTY) | Avancer, gauche, reculer, droite |
 | V | Basculer entre marche et vol |
+| L | Allumer / éteindre la lampe frontale |
 | Espace | Sauter (marche) / monter (vol) |
 | Ctrl gauche | Descendre (vol) |
 | Maj | Courir (marche) / accélérer ×4 (vol) |
@@ -110,6 +112,10 @@ Les touches sont **physiques** : sur un clavier AZERTY, W/A/S/D correspondent au
 | B | Menu de construction : bâtiment, convoyeur ou module |
 | Clic gauche / droit (construction) | Poser / démonter (ou annuler un convoyeur en cours, retirer un module visé) |
 | R (construction) | Tourner de 90° |
+| A (AZERTY) / Q (QWERTY), ou clic molette | Pipette : reprendre le bâtiment visé (orientation et recette comprises), le tapis, la conduite ou le module |
+| Ctrl+Z (⌘Z sur Mac) | Annuler la dernière pose, remboursée (20 poses mémorisées, pas sauvegardées) |
+| Maj + clic (inventaire) | Envoyer la pile de l'autre côté : inventaire ↔ coffre ou machine ouverte |
+| Glisser au clic droit (inventaire) | Ne déplacer que la moitié de la pile |
 | Échap (construction) | Arrêter de construire |
 | H | Aide : toutes les commandes, légende des voyants |
 | G | +50 minerais de fer et de cuivre (outil de test) |
@@ -117,6 +123,15 @@ Les touches sont **physiques** : sur un clavier AZERTY, W/A/S/D correspondent au
 | F12 | Capture d'écran dans `screenshots/` |
 | T ou / | Console de commandes (builds debug) : `/help`, `/tp`, `/give`, `/speed`… |
 | I / O | Remplir la machine visée (+10) / vider sa sortie (outil de test) |
+
+## Son
+
+Aucun enregistrement extérieur : `art/sounds/make_sounds.py` fabrique tous les sons par synthèse (numpy, puis ffmpeg en Ogg Vorbis) dans `assets/sounds/`, embarqués dans l'exécutable (`src/sound.rs`).
+
+- **Ambiance en boucle** : vent (plus fort en hauteur), vagues (selon la mer à moins de 60 m), oiseaux le jour, grillons la nuit, bourdonnement de l'usine (machines actives à moins de 40 m). Les volumes glissent en une seconde environ ; en pause, l'usine se tait.
+- **Sons ponctuels** : pose, démontage, refus, clic de bouton, recherche débloquée, récolte, rocher.
+- **Options → Son** : volume général, ambiance, effets. Les captures (`--screenshot`) sont muettes.
+- Régénérer : `python3 art/sounds/make_sounds.py` (ou seulement certains : `… wind waves`).
 
 ## Conventions
 
@@ -154,7 +169,7 @@ Restent en Rust : le générateur créatif, le prix du convoyeur au mètre, les 
 src/
 ├── main.rs          # assemblage de l'application ; charge le catalogue avant tout monde
 ├── catalog/         # catalogues JSON : lecture stricte, résolution des identifiants, contrôles (Rust pur)
-├── config.rs        # options de lancement (--seed, --demo, --showcase, --name, --load, --screenshot, --bench)
+├── config.rs        # options de lancement (--seed, --demo, --showcase, --name, --load, --screenshot, --bench, --window, --views)
 ├── scene.rs         # scène de démonstration (--demo)
 ├── showcase.rs      # usine vitrine (--showcase) : site, plateforme, plan, poteaux, lignes
 ├── game.rs          # écrans (titre / en jeu), session, mise en place et nettoyage d'un monde

@@ -379,6 +379,7 @@ impl Resolver<'_> {
             out.push(BuildingDef {
                 id: b.id.clone(),
                 name: b.name.clone(),
+                role: b.role.clone(),
                 cost,
                 active_power_w: b.active_power_w.unwrap_or(0),
                 generation_w: b.generation_w.unwrap_or(0),
@@ -387,6 +388,14 @@ impl Resolver<'_> {
                 pipe_inputs: b.pipe_inputs,
                 tool_slots: b.tool_slots.unwrap_or(0),
                 normal_units_per_min: b.normal_units_per_min,
+                fluid_per_min: b.litres_per_min.or(b.normal_cubic_metres_per_min),
+                capacity_units: b.capacity_units,
+                segment_length_m: b.segment_length_m,
+                scan_ticks: b.scan_ticks,
+                radius_m: b.radius_m,
+                capacity_j: b.capacity_j,
+                charge_limit_w: b.charge_limit_w,
+                discharge_limit_w: b.discharge_limit_w,
             });
         }
         out

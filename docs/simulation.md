@@ -164,8 +164,21 @@ Le **laminoir**, l'**assembleur** et le **broyeur** sont la même machine (`Craf
 Les recettes verrouillées restent visibles dans le panneau, avec la recherche qui les débloque.
 - **Sauvegardes** : les anciens assembleurs (deux entrées, variante `Assembler`) se chargent comme des machines à recettes à trois entrées. Un assembleur réglé sur le fil de cuivre, qui se fait maintenant au laminoir, perd sa recette au chargement ; son contenu reste à reprendre.
 - Chaque ingrédient a **son entrée** (50 places) ; un objet qui arrive, par tapis ou à la main, va dans l'entrée de son type, quel que soit le port. Un objet que la recette n'utilise pas est refusé : le tapis s'accumule.
+- **Gabarit** (creuset en céramique, photomasque) : certaines recettes demandent un outil posé dans le logement de gabarit de la machine (un seul objet, par tapis ou à la main). Sans lui, la machine attend ; il n'est **jamais consommé**. Il est rendu avec le reste au changement de recette et à la démolition.
 - Les ingrédients ne sont **consommés qu'à la fin** d'une fabrication, tous ensemble. Il faut aussi la place pour le produit entier en sortie (50) : 49 fils ne laissent pas la place pour 2 de plus.
 - La puissance (laminoir 30 kW, assembleur 40 kW, broyeur 60 kW) n'est demandée que si la machine peut fabriquer. États : `actif`, `aucune recette choisie`, `en attente d'entrée`, `bloqué (sortie pleine)`, `sans énergie`, `éteint`.
+
+## Fluides (`src/simulation/fluids.rs`)
+
+Les fluides (`FluidKind` : les objets « transport par conduite » du catalogue, eau douce et air comprimé en tête) ne sont **jamais des objets** : pas d'inventaire, pas de tapis, pas de hub. Ils vivent dans des **cuves** (100 unités par prise de machine) et circulent par **conduites**.
+
+- **Pompes** : la pompe à eau douce se pose **dos à l'eau** (même règle que le générateur à charbon) ; la prise d'air se pose n'importe où. Débit lu dans le catalogue (`litres_per_min`, `normal_cubic_metres_per_min`), électricité demandée seulement si la cuve a de la place.
+- **Conduites** : posées comme les tapis, droites, d'une prise à une autre, 0,5 à 40 m, 1 section de tuyau par 4 m (catalogue `FluidPipe`). Une prise accepte 4 conduites. Une conduite ne contient rien : seul l'**ensemble connecté** compte.
+- **Réseau** : tout ce qui est relié forme un réseau (union-find recalculé à chaque pose/retrait, jamais sauvegardé). **Un seul fluide par réseau** : relier deux réseaux de fluides différents est refusé. Pas de pression, partage instantané.
+- **Prises** : sortie (pompe, machine dont la recette produit un fluide), entrée (une par fluide consommé par les recettes de la machine), tampon (réservoir : deux prises, une seule cuve, capacité du catalogue).
+- **Chaque tick**, par réseau, dans l'ordre des identifiants : sorties → entrées, surplus → réservoirs, réservoirs → entrées. Rien ne se perd : un réseau plein bloque ses producteurs (`bloqué (sortie pleine)`).
+- **Perte assumée** (le message le dit) : vider une cuve, changer de recette, démolir une machine qui contient du fluide. Retirer une conduite ne perd rien.
+- **Recettes** : une recette a au plus 3 ingrédients solides et 2 fluides ; son produit est un objet **ou** un fluide (`Product`). Machines à fluides : réacteur de procédé, colonne de fractionnement (produit un fluide, pas de sortie tapis), cuve d'électrolyse ; le tour et la bobineuse ont aussi une prise pour leurs recettes à fluide (émulsion, pâte de rodage, vernis d'imprégnation).
 
 ## Réseau électrique (`src/simulation/energy.rs`)
 

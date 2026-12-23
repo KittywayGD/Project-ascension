@@ -10,6 +10,7 @@ use bevy::prelude::*;
 
 use crate::app::PlayState;
 use crate::building::{BuildMode, StreamStats};
+use crate::cinema::HudRoot;
 use crate::game::{Screen, WorldSetup};
 use crate::interaction::{Aim, Target};
 use crate::inventory::ItemKind;
@@ -19,6 +20,7 @@ use crate::simulation::Simulation;
 use crate::simulation::clock::TICK_RATE_HZ;
 use crate::simulation::production::{MachineState, extractor_rate_per_min};
 use crate::simulation::sim_world::{BuildingKind, Machine};
+use crate::world::daynight::DayClock;
 use crate::world::deposits::ResourceKind;
 use crate::world::generation::WORLDGEN_VERSION;
 use crate::world::grass::GrassCells;
@@ -64,6 +66,8 @@ impl Plugin for DevConsole {
 fn spawn_ui(mut commands: Commands) {
     commands.spawn((
         DebugOverlay,
+        // Masqué aussi par le mode caméra propre (F1) ; F3 reste son interrupteur propre.
+        HudRoot,
         Text::new(""),
         TextFont::from_font_size(15.0),
         TextColor(Color::WHITE),
@@ -99,10 +103,8 @@ fn test_tools(
     if keys.just_pressed(KeyCode::KeyG) {
         let added = ResourceKind::ALL
             .into_iter()
-            .map(|resource| {
-                let kind = ItemKind::ore_of(resource);
-                format!("+{} {}", inventory.0.add(kind, GIVE_ITEMS), kind.name())
-            })
+            .filter_map(ItemKind::ore_of)
+            .map(|kind| format!("+{} {}", inventory.0.add(kind, GIVE_ITEMS), kind.name()))
             .collect::<Vec<_>>()
             .join(", ");
         info!("Outil de test : {added} dans l'inventaire");
@@ -159,6 +161,7 @@ fn update_overlay(
     build: Res<BuildMode>,
     stream: Res<StreamStats>,
     settings: Res<Settings>,
+    clock: Res<DayClock>,
     player: Single<(&Transform, &Player)>,
     mut overlay: Single<&mut Text, With<DebugOverlay>>,
 ) {
@@ -181,6 +184,12 @@ fn update_overlay(
     let mut lines = vec![
         "Project Ascension — debug (F3)".to_string(),
         format!("FPS : {fps}"),
+        format!(
+            "Heure : {:02}:{:02}{} — F6 moment suivant · F7 figer",
+            clock.hour() as u32,
+            (clock.hour().fract() * 60.0) as u32,
+            if clock.is_frozen() { " (figée)" } else { "" }
+        ),
         format!(
             "Monde : seed {} · {} × {} m · gen v{}",
             field.seed().0,
@@ -417,6 +426,21 @@ fn describe_aim(aim: Aim, sim: &Simulation, deposits: &Deposits, now: u64) -> St
                 c.travel_ticks() as f32 / TICK_RATE_HZ as f32
             ),
             None => format!("convoyeur #{} à {distance:.1} m", id.0),
+        },
+        Aim::Pipe { id, distance } => match sim.world.pipe(id) {
+            Some(p) => format!(
+                "conduite #{} à {distance:.1} m · de #{} (prise {}) à #{} (prise {}) · {}",
+                id.0,
+                p.a.0,
+                p.a_port + 1,
+                p.b.0,
+                p.b_port + 1,
+                sim.world.network_fluid(p.ends()[0]).map_or(
+                    "réseau vide".to_string(),
+                    |f| format!("réseau : {}", f.name())
+                )
+            ),
+            None => format!("conduite #{} à {distance:.1} m", id.0),
         },
         Aim::Ground {
             distance, deposit, ..

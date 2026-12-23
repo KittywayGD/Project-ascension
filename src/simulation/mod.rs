@@ -6,12 +6,14 @@
 
 pub mod clock;
 pub mod energy;
+pub mod fluids;
 pub mod generators;
 pub mod hub;
 pub mod logistics;
 pub mod modules;
 pub mod production;
 pub mod sim_world;
+pub mod survey;
 pub mod tech;
 
 use std::time::Instant;
@@ -20,8 +22,16 @@ use bevy::prelude::*;
 
 use crate::app::PlayState;
 use crate::game::{Screen, reset};
+use crate::world::Deposits;
 use clock::TICK_RATE_HZ;
 use sim_world::SimWorld;
+
+/// Émis lorsqu'une station de prospection achève un relevé.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct SurveyCompleted {
+    pub in_range: u32,
+    pub newly_found: u32,
+}
 
 /// Multiplicateurs de vitesse proposés par l'outil d'accélération du temps.
 // Réglable seulement depuis la console de développement (`/speed`, builds debug).
@@ -62,6 +72,7 @@ impl Plugin for SimulationPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Time::<Fixed>::from_hz(f64::from(TICK_RATE_HZ)))
             .init_resource::<Simulation>()
+            .add_message::<SurveyCompleted>()
             .add_systems(OnExit(Screen::InGame), reset::<Simulation>)
             // Les usines tournent aussi menu ouvert ; seule la pause fige la simulation.
             .add_systems(
@@ -75,10 +86,22 @@ impl Plugin for SimulationPlugin {
     }
 }
 
-fn step(mut sim: ResMut<Simulation>) {
+fn step(
+    mut sim: ResMut<Simulation>,
+    deposits: Option<Res<Deposits>>,
+    mut completed: MessageWriter<SurveyCompleted>,
+) {
     let start = Instant::now();
     for _ in 0..sim.speed {
         sim.world.step();
+        if let Some(deposits) = deposits.as_deref() {
+            for (in_range, newly_found) in sim.world.resolve_surveys(&deposits.0) {
+                completed.write(SurveyCompleted {
+                    in_range,
+                    newly_found,
+                });
+            }
+        }
     }
     // Mesure du coût CPU d'un tick (M7 : profiler la simulation à part du rendu).
     let per_tick = start.elapsed().as_secs_f32() * 1e6 / sim.speed as f32;

@@ -15,6 +15,7 @@ use std::collections::VecDeque;
 use std::sync::OnceLock;
 
 use super::clock::TICK_RATE_HZ;
+use super::fluids::{FluidKind, FluidStack, FluidTank};
 use super::modules::MachineStats;
 use super::sim_world::BuildingKind;
 use crate::catalog::game;
@@ -38,6 +39,10 @@ pub const FURNACE_SLOT_CAPACITY: u32 = 50;
 pub const CRAFTER_SLOT_CAPACITY: u32 = 50;
 /// Nombre maximal d'entrées d'une machine à recettes (l'assembleur les a toutes).
 pub const CRAFTER_MAX_INPUTS: usize = 3;
+/// Numéro d'entrée du logement de gabarit, après les entrées d'ingrédients.
+pub const CRAFTER_TOOL_SLOT: usize = CRAFTER_MAX_INPUTS;
+/// Entrées de fluide au plus sur une machine à recettes (prises de conduite).
+pub const CRAFTER_MAX_FLUID_INPUTS: usize = 2;
 
 /// Débit théorique d'un extracteur selon la pureté du gisement (catalogue : débit sur un
 /// gisement normal).
@@ -123,7 +128,10 @@ impl Extractor {
             stats: MachineStats::BASE,
             rate_per_min: extractor_rate_per_min(purity),
             progress: 0,
-            output: ItemBuffer::new(ItemKind::ore_of(kind), EXTRACTOR_OUTPUT_CAPACITY),
+            output: ItemBuffer::new(
+                ItemKind::ore_of(kind).expect("un extracteur ne se pose pas sur une poche de gaz"),
+                EXTRACTOR_OUTPUT_CAPACITY,
+            ),
             state: MachineState::NoPower,
             produced_total: 0,
             placed_at_tick: now,
@@ -400,14 +408,70 @@ pub enum CrafterKind {
     Crusher,
     /// Lamine et tréfile les plaques : tiges et fils.
     Mill,
+    // Ajouts : à la suite des précédents, les sauvegardes écrivent le nom de la variante.
+    /// Emboutit et frappe les plaques en pièces d'acier.
+    Press,
+    /// Usine les pièces de précision.
+    Lathe,
+    /// Fond et coule les alliages.
+    Foundry,
+    /// Bobine les fils et tisse les fibres.
+    Winder,
+    /// Cuit le verre et la céramique.
+    Kiln,
+    /// Mélange, sépare ou filtre : la chimie des fluides.
+    ProcessPlant,
+    /// Distille le pétrole en coupes.
+    Refinery,
+    /// Réduit les sels et les oxydes par électrolyse.
+    ElectrolysisCell,
+    /// Règle les ensembles tournants, les capteurs et les optiques.
+    Bench,
+    /// Imprègne et consolide les stratifiés.
+    Autoclave,
+    /// Tranches, gravure et encapsulation des puces.
+    Cleanroom,
+    /// Assemble et qualifie les équipements spatiaux et fusées.
+    Hangar,
 }
 
 impl CrafterKind {
+    /// Toutes les machines à recettes, dans l'ordre des variantes.
+    pub const ALL: [CrafterKind; 15] = [
+        CrafterKind::Assembler,
+        CrafterKind::Crusher,
+        CrafterKind::Mill,
+        CrafterKind::Press,
+        CrafterKind::Lathe,
+        CrafterKind::Foundry,
+        CrafterKind::Winder,
+        CrafterKind::Kiln,
+        CrafterKind::ProcessPlant,
+        CrafterKind::Refinery,
+        CrafterKind::ElectrolysisCell,
+        CrafterKind::Bench,
+        CrafterKind::Autoclave,
+        CrafterKind::Cleanroom,
+        CrafterKind::Hangar,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             CrafterKind::Assembler => "assembleur",
             CrafterKind::Crusher => "broyeur",
             CrafterKind::Mill => "laminoir",
+            CrafterKind::Press => "presse",
+            CrafterKind::Lathe => "tour",
+            CrafterKind::Foundry => "fonderie",
+            CrafterKind::Winder => "bobineuse",
+            CrafterKind::Kiln => "four de verrerie",
+            CrafterKind::ProcessPlant => "réacteur de procédé",
+            CrafterKind::Refinery => "colonne de fractionnement",
+            CrafterKind::ElectrolysisCell => "cuve d'électrolyse",
+            CrafterKind::Bench => "banc d'alignement",
+            CrafterKind::Autoclave => "autoclave",
+            CrafterKind::Cleanroom => "ligne de microfabrication",
+            CrafterKind::Hangar => "hall d'intégration spatiale",
         }
     }
 
@@ -419,18 +483,48 @@ impl CrafterKind {
     /// Nombre d'entrées : autant que d'ingrédients dans sa plus grosse recette.
     pub fn inputs(self) -> usize {
         // Calculé une fois : la simulation le demande pour les prises des machines.
-        static INPUTS: OnceLock<[usize; 3]> = OnceLock::new();
+        static INPUTS: OnceLock<[usize; CrafterKind::ALL.len()]> = OnceLock::new();
         INPUTS.get_or_init(|| {
-            [
-                CrafterKind::Assembler,
-                CrafterKind::Crusher,
-                CrafterKind::Mill,
-            ]
-            .map(|kind| {
+            CrafterKind::ALL.map(|kind| {
                 kind.recipes()
                     .map(|recipe| recipe.inputs().len())
                     .max()
                     .unwrap_or(1)
+            })
+        })[self as usize]
+    }
+
+    /// Prises de conduite en entrée : autant que de fluides dans sa plus grosse recette.
+    pub fn fluid_inputs(self) -> usize {
+        static INPUTS: OnceLock<[usize; CrafterKind::ALL.len()]> = OnceLock::new();
+        INPUTS.get_or_init(|| {
+            CrafterKind::ALL.map(|kind| {
+                kind.recipes()
+                    .map(|recipe| recipe.fluid_inputs().len())
+                    .max()
+                    .unwrap_or(0)
+            })
+        })[self as usize]
+    }
+
+    /// A-t-elle une prise de conduite en sortie (une de ses recettes produit un fluide) ?
+    pub fn fluid_output(self) -> bool {
+        static OUTPUT: OnceLock<[bool; CrafterKind::ALL.len()]> = OnceLock::new();
+        OUTPUT.get_or_init(|| {
+            CrafterKind::ALL.map(|kind| {
+                kind.recipes()
+                    .any(|recipe| matches!(recipe.output(), Product::Fluid(..)))
+            })
+        })[self as usize]
+    }
+
+    /// A-t-elle une sortie sur tapis (une de ses recettes produit un objet) ?
+    pub fn item_output(self) -> bool {
+        static OUTPUT: OnceLock<[bool; CrafterKind::ALL.len()]> = OnceLock::new();
+        OUTPUT.get_or_init(|| {
+            CrafterKind::ALL.map(|kind| {
+                kind.recipes()
+                    .any(|recipe| matches!(recipe.output(), Product::Item(..)))
             })
         })[self as usize]
     }
@@ -447,12 +541,42 @@ pub struct RecipeDef {
     pub machine: CrafterKind,
     /// Nom de la recette, pour les boutons.
     pub name: String,
-    /// Un ingrédient par entrée (trois au plus).
+    /// Un ingrédient solide par entrée (trois au plus).
     pub inputs: Vec<(ItemKind, u32)>,
+    /// Un fluide par prise de conduite (deux au plus), dans l'ordre des prises.
+    pub fluid_inputs: Vec<(FluidKind, u32)>,
+    /// Gabarit réutilisable (creuset, photomasque) : il doit être dans la machine, il
+    /// n'est jamais consommé.
+    pub tool: Option<ItemKind>,
     /// Un seul produit : pas de sous-produit à trier.
-    pub output: (ItemKind, u32),
+    pub output: Product,
     /// Durée d'une fabrication à pleine puissance, sans module, en ticks.
     pub duration_ticks: u32,
+}
+
+/// Produit d'une recette : un objet (sortie sur tapis) ou un fluide (sortie en conduite).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Product {
+    Item(ItemKind, u32),
+    Fluid(FluidKind, u32),
+}
+
+impl Product {
+    /// L'objet produit, s'il va sur tapis.
+    pub fn item(self) -> Option<(ItemKind, u32)> {
+        match self {
+            Product::Item(kind, count) => Some((kind, count)),
+            Product::Fluid(..) => None,
+        }
+    }
+
+    /// « 2 engrenages », « 12 L d'eau filtrée ».
+    pub fn quantity(self) -> String {
+        match self {
+            Product::Item(kind, count) => kind.quantity(count),
+            Product::Fluid(kind, amount) => kind.quantity(amount),
+        }
+    }
 }
 
 /// Recette d'une machine à recettes, choisie par le joueur dans le panneau de la machine.
@@ -551,13 +675,23 @@ impl CraftRecipe {
         self.def().machine
     }
 
-    /// Ingrédients d'une fabrication, un par entrée de la machine.
+    /// Ingrédients solides d'une fabrication, un par entrée de la machine.
     pub fn inputs(self) -> &'static [(ItemKind, u32)] {
         &self.def().inputs
     }
 
+    /// Fluides d'une fabrication, un par prise de conduite de la machine.
+    pub fn fluid_inputs(self) -> &'static [(FluidKind, u32)] {
+        &self.def().fluid_inputs
+    }
+
+    /// Gabarit à poser dans la machine, jamais consommé.
+    pub fn tool(self) -> Option<ItemKind> {
+        self.def().tool
+    }
+
     /// Produit d'une fabrication.
-    pub fn output(self) -> (ItemKind, u32) {
+    pub fn output(self) -> Product {
         self.def().output
     }
 
@@ -577,10 +711,27 @@ impl CraftRecipe {
             .inputs()
             .iter()
             .map(|&(kind, count)| kind.quantity(count))
+            .chain(
+                self.fluid_inputs()
+                    .iter()
+                    .map(|&(kind, amount)| kind.quantity(amount)),
+            )
             .collect();
-        let (kind, count) = self.output();
-        format!("{} → {}", inputs.join(" + "), kind.quantity(count))
+        let tool = match self.tool() {
+            Some(tool) => format!(" (gabarit : {}, non consommé)", tool.name()),
+            None => String::new(),
+        };
+        format!(
+            "{} → {}{tool}",
+            inputs.join(" + "),
+            self.output().quantity()
+        )
     }
+}
+
+/// Logement du gabarit d'une machine à recettes : un seul objet.
+fn tool_slot() -> MachineSlot {
+    MachineSlot::new(1)
 }
 
 /// Lit les entrées d'une machine à recettes. Les assembleurs sauvegardés avant le
@@ -634,6 +785,15 @@ pub struct Crafter {
     #[serde(deserialize_with = "deserialize_inputs")]
     inputs: [MachineSlot; CRAFTER_MAX_INPUTS],
     output: MachineSlot,
+    /// Cuves des prises de conduite. Absentes des sauvegardes d'avant les fluides.
+    #[serde(default)]
+    fluid_inputs: [FluidTank; CRAFTER_MAX_FLUID_INPUTS],
+    #[serde(default)]
+    fluid_output: FluidTank,
+    /// Logement du gabarit (un seul objet, jamais consommé). Absent des sauvegardes
+    /// d'avant les gabarits.
+    #[serde(default = "tool_slot")]
+    tool: MachineSlot,
     /// Avancement de la fabrication en cours, en « ticks × millièmes × pourcents ».
     progress: u64,
     state: MachineState,
@@ -649,6 +809,9 @@ impl Crafter {
             recipe: None,
             inputs: std::array::from_fn(|_| MachineSlot::new(CRAFTER_SLOT_CAPACITY)),
             output: MachineSlot::new(CRAFTER_SLOT_CAPACITY),
+            fluid_inputs: Default::default(),
+            fluid_output: FluidTank::default(),
+            tool: tool_slot(),
             progress: 0,
             state: MachineState::NoRecipe,
             crafted_total: 0,
@@ -666,7 +829,49 @@ impl Crafter {
     /// La machine est-elle vide (entrées et sortie) ? Il faut qu'elle le soit pour changer
     /// de recette.
     pub fn is_empty(&self) -> bool {
-        self.output.count() == 0 && self.inputs.iter().all(|slot| slot.count() == 0)
+        self.output.count() == 0
+            && self.inputs.iter().all(|slot| slot.count() == 0)
+            && self.tool.count() == 0
+            && self.fluids_empty()
+    }
+
+    /// Les cuves de fluide sont-elles vides ?
+    pub fn fluids_empty(&self) -> bool {
+        self.fluid_output.amount() == 0 && self.fluid_inputs.iter().all(|t| t.amount() == 0)
+    }
+
+    /// Vide toutes les cuves de fluide (le fluide est perdu : il ne va pas dans
+    /// l'inventaire). Retourne ce qui a été jeté.
+    pub fn purge_fluids(&mut self) -> Vec<FluidStack> {
+        self.fluid_inputs
+            .iter_mut()
+            .chain([&mut self.fluid_output])
+            .filter_map(FluidTank::purge)
+            .collect()
+    }
+
+    /// Cuve de la prise de conduite d'entrée `index`.
+    pub fn fluid_input(&self, index: usize) -> Option<&FluidTank> {
+        self.fluid_inputs.get(index)
+    }
+
+    pub fn fluid_input_mut(&mut self, index: usize) -> Option<&mut FluidTank> {
+        self.fluid_inputs.get_mut(index)
+    }
+
+    /// Cuve de la prise de conduite de sortie.
+    pub fn fluid_output(&self) -> &FluidTank {
+        &self.fluid_output
+    }
+
+    pub fn fluid_output_mut(&mut self) -> &mut FluidTank {
+        &mut self.fluid_output
+    }
+
+    /// Fluide attendu sur la prise d'entrée `index` par la recette, et la place libre.
+    pub fn fluid_wanted(&self, index: usize) -> Option<(FluidKind, u32)> {
+        let (kind, _) = *self.recipe?.fluid_inputs().get(index)?;
+        Some((kind, self.fluid_inputs.get(index)?.space_for(kind)))
     }
 
     /// Change de recette, seulement si la machine est vide (rien ne peut se perdre) et
@@ -693,12 +898,19 @@ impl Crafter {
         Some(foreign)
     }
 
+    /// Entrée `index` ; la dernière, `CRAFTER_TOOL_SLOT`, est le logement du gabarit.
     pub fn input(&self, index: usize) -> Option<&MachineSlot> {
-        self.inputs.get(index)
+        match index {
+            CRAFTER_TOOL_SLOT => Some(&self.tool),
+            _ => self.inputs.get(index),
+        }
     }
 
     pub fn input_mut(&mut self, index: usize) -> Option<&mut MachineSlot> {
-        self.inputs.get_mut(index)
+        match index {
+            CRAFTER_TOOL_SLOT => Some(&mut self.tool),
+            _ => self.inputs.get_mut(index),
+        }
     }
 
     pub fn output(&self) -> &MachineSlot {
@@ -739,20 +951,26 @@ impl Crafter {
     }
 
     /// Entrée qui reçoit cet ingrédient, selon la recette.
+    /// Le gabarit va dans son logement (`CRAFTER_TOOL_SLOT`).
     pub fn input_index_of(&self, kind: ItemKind) -> Option<usize> {
-        self.recipe?.inputs().iter().position(|&(k, _)| k == kind)
+        let recipe = self.recipe?;
+        if recipe.tool() == Some(kind) {
+            return Some(CRAFTER_TOOL_SLOT);
+        }
+        recipe.inputs().iter().position(|&(k, _)| k == kind)
     }
 
     /// Place à donner à `kind` (0 si la recette n'en veut pas).
     pub fn input_space_for(&self, kind: ItemKind) -> u32 {
         self.input_index_of(kind)
-            .map_or(0, |i| self.inputs[i].space_for(kind))
+            .and_then(|i| self.input(i))
+            .map_or(0, |slot| slot.space_for(kind))
     }
 
-    /// Ajoute un ingrédient dans son entrée ; retourne le nombre accepté.
+    /// Ajoute un ingrédient (ou le gabarit) dans son entrée ; retourne le nombre accepté.
     pub fn insert(&mut self, kind: ItemKind, amount: u32) -> u32 {
-        match self.input_index_of(kind) {
-            Some(i) => self.inputs[i].insert(kind, amount),
+        match self.input_index_of(kind).and_then(|i| self.input_mut(i)) {
+            Some(slot) => slot.insert(kind, amount),
             None => 0,
         }
     }
@@ -766,7 +984,9 @@ impl Crafter {
         recipe
             .inputs()
             .iter()
-            .filter_map(|&(kind, _)| {
+            .map(|&(kind, _)| kind)
+            .chain(recipe.tool())
+            .filter_map(|kind| {
                 let wanted = inventory.count(kind).min(self.input_space_for(kind));
                 let removed = inventory.remove(kind, wanted);
                 let added = self.insert(kind, removed);
@@ -783,11 +1003,21 @@ impl Crafter {
             .iter()
             .zip(&self.inputs)
             .all(|(&(kind, count), slot)| slot.kind() == Some(kind) && slot.count() >= count)
+            && recipe
+                .fluid_inputs()
+                .iter()
+                .zip(&self.fluid_inputs)
+                .all(|(&(kind, amount), tank)| tank.kind() == Some(kind) && tank.amount() >= amount)
+            && recipe
+                .tool()
+                .is_none_or(|tool| self.tool.kind() == Some(tool))
     }
 
     fn output_has_room(&self, recipe: CraftRecipe) -> bool {
-        let (kind, count) = recipe.output();
-        self.output.space_for(kind) >= count
+        match recipe.output() {
+            Product::Item(kind, count) => self.output.space_for(kind) >= count,
+            Product::Fluid(kind, amount) => self.fluid_output.space_for(kind) >= amount,
+        }
     }
 
     /// La machine demande du courant si elle est allumée et peut fabriquer.
@@ -819,13 +1049,150 @@ impl Crafter {
                 let consumed = slot.take(count);
                 debug_assert_eq!(consumed, count, "conservation à la fabrication");
             }
-            let (kind, count) = recipe.output();
-            let produced = self.output.insert(kind, count);
-            debug_assert_eq!(produced, count, "conservation à la fabrication");
+            for (&(_, amount), tank) in recipe.fluid_inputs().iter().zip(&mut self.fluid_inputs) {
+                let consumed = tank.take(amount);
+                debug_assert_eq!(consumed, amount, "conservation à la fabrication");
+            }
+            let produced = match recipe.output() {
+                Product::Item(kind, count) => (self.output.insert(kind, count), count),
+                Product::Fluid(kind, amount) => (self.fluid_output.insert(kind, amount), amount),
+            };
+            debug_assert_eq!(produced.0, produced.1, "conservation à la fabrication");
             self.progress -= Self::threshold(recipe);
             self.crafted_total += 1;
         }
     }
+}
+
+/// Identifiant stable d'une recette faisable à l'établi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HandRecipeId {
+    /// Fonte basique d'un minerai brut (index dans `furnace_recipes()`).
+    Smelt(usize),
+    /// Recette d'atelier solide sans fluide ni gabarit.
+    Craft(CraftRecipe),
+}
+
+/// Une recette fabricable à la main sur l'établi.
+#[derive(Debug, Clone)]
+pub struct HandRecipe {
+    pub id: HandRecipeId,
+    pub name: String,
+    pub inputs: Vec<(ItemKind, u32)>,
+    pub output: (ItemKind, u32),
+    /// Durée d'une fabrication manuelle, en secondes.
+    pub duration_s: f32,
+}
+
+impl CrafterKind {
+    /// Les ateliers dont les recettes solides (sans fluide ni gabarit) sont faisables à l'établi.
+    /// Exclut broyage lourd, fonderie, verrerie, chimie, raffinage, électrolyse, autoclave et salle blanche.
+    pub fn is_hand_craftable(self) -> bool {
+        matches!(
+            self,
+            CrafterKind::Mill
+                | CrafterKind::Assembler
+                | CrafterKind::Press
+                | CrafterKind::Lathe
+                | CrafterKind::Winder
+                | CrafterKind::Bench
+        )
+    }
+}
+
+fn hand_duration_s(duration_ticks: u32) -> f32 {
+    (duration_ticks as f32 / TICK_RATE_HZ as f32 * 0.45).clamp(0.35, 2.5)
+}
+
+/// Recettes débloquées et fabricables à la main sur l'établi (façon Satisfactory).
+/// Inclut la fonte des minerais bruts (débloquée dès le départ) et les recettes solides
+/// débloquées des ateliers manuels, sans fluide, sans pétrole brut et sans gabarit.
+pub fn hand_craftable_recipes(
+    deliveries: &super::hub::Deliveries,
+    creative: bool,
+) -> Vec<HandRecipe> {
+    let mut out = Vec::new();
+    // 1. Fonte de base des minerais bruts (pas les minerais broyés, qui passent par le broyeur).
+    for (index, recipe) in furnace_recipes().iter().enumerate() {
+        if matches!(
+            recipe.input,
+            ItemKind::CrushedIronOre | ItemKind::CrushedCopperOre
+        ) {
+            continue;
+        }
+        let mut name = recipe.output.name().to_string();
+        if let Some(first) = name.chars().next() {
+            name = first.to_uppercase().chain(name.chars().skip(1)).collect();
+        }
+        out.push(HandRecipe {
+            id: HandRecipeId::Smelt(index),
+            name,
+            inputs: vec![(recipe.input, 1)],
+            output: (recipe.output, 1),
+            duration_s: hand_duration_s(recipe.duration_ticks),
+        });
+    }
+    // 2. Recettes d'ateliers manuels débloquées, uniquement solides, sans fluide ni gabarit.
+    for recipe in CraftRecipe::all() {
+        if !super::tech::is_unlocked(super::tech::Unlock::Recipe(recipe), deliveries, creative) {
+            continue;
+        }
+        let def = recipe.def();
+        if !def.machine.is_hand_craftable()
+            || !def.fluid_inputs.is_empty()
+            || def.tool.is_some()
+            || def.inputs.iter().any(|&(k, _)| k == ItemKind::CrudeOil)
+        {
+            continue;
+        }
+        let Product::Item(out_kind, out_count) = def.output else {
+            continue;
+        };
+        out.push(HandRecipe {
+            id: HandRecipeId::Craft(recipe),
+            name: def.name.clone(),
+            inputs: def.inputs.clone(),
+            output: (out_kind, out_count),
+            duration_s: hand_duration_s(def.duration_ticks),
+        });
+    }
+    out
+}
+
+/// Peut-on fabriquer une fois `recipe` depuis `inventory` ?
+pub fn can_hand_craft(recipe: &HandRecipe, inventory: &Inventory) -> Result<(), &'static str> {
+    if recipe
+        .inputs
+        .iter()
+        .any(|&(kind, count)| inventory.count(kind) < count)
+    {
+        return Err("Ingrédients manquants");
+    }
+    let (out_kind, out_count) = recipe.output;
+    if inventory.space_for(out_kind) < out_count {
+        // Cas limite : consommer les ingrédients peut libérer une case.
+        let mut trial = inventory.clone();
+        for &(kind, count) in &recipe.inputs {
+            trial.remove(kind, count);
+        }
+        if trial.space_for(out_kind) < out_count {
+            return Err("Inventaire plein");
+        }
+    }
+    Ok(())
+}
+
+/// Fabrique une fois `recipe` dans `inventory`, de façon atomique (sans perte ni duplication).
+pub fn try_hand_craft(recipe: &HandRecipe, inventory: &mut Inventory) -> Result<(), &'static str> {
+    can_hand_craft(recipe, inventory)?;
+    for &(kind, count) in &recipe.inputs {
+        let removed = inventory.remove(kind, count);
+        debug_assert_eq!(removed, count, "conservation à l'établi");
+    }
+    let (out_kind, out_count) = recipe.output;
+    let added = inventory.add(out_kind, out_count);
+    debug_assert_eq!(added, out_count, "conservation à l'établi");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1244,8 +1611,11 @@ mod tests {
     fn every_recipe_fits_its_machine() {
         for recipe in CraftRecipe::all() {
             let inputs = recipe.inputs();
-            assert!((1..=recipe.machine().inputs()).contains(&inputs.len()));
+            assert!(inputs.len() <= recipe.machine().inputs());
+            assert!(!inputs.is_empty() || !recipe.fluid_inputs().is_empty());
             assert!(recipe.machine().inputs() <= CRAFTER_MAX_INPUTS);
+            assert!(recipe.fluid_inputs().len() <= recipe.machine().fluid_inputs());
+            assert!(recipe.machine().fluid_inputs() <= CRAFTER_MAX_FLUID_INPUTS);
             for (i, (kind, count)) in inputs.iter().enumerate() {
                 assert!(*count <= CRAFTER_SLOT_CAPACITY);
                 assert!(
@@ -1253,21 +1623,65 @@ mod tests {
                     "{recipe:?} : un ingrédient par entrée"
                 );
             }
-            assert!(recipe.output().1 <= CRAFTER_SLOT_CAPACITY);
+            if let Some(tool) = recipe.tool() {
+                assert!(
+                    inputs.iter().all(|&(k, _)| k != tool),
+                    "{recipe:?} : gabarit à part"
+                );
+            }
+            match recipe.output() {
+                Product::Item(_, n) => assert!(n <= CRAFTER_SLOT_CAPACITY),
+                Product::Fluid(_, n) => {
+                    assert!(n <= crate::simulation::fluids::MACHINE_TANK_CAPACITY)
+                }
+            }
         }
         assert_eq!(
             CraftRecipe::all().count(),
-            [
-                CrafterKind::Assembler,
-                CrafterKind::Crusher,
-                CrafterKind::Mill
-            ]
-            .iter()
-            .map(|k| k.recipes().count())
-            .sum::<usize>()
+            CrafterKind::ALL
+                .iter()
+                .map(|k| k.recipes().count())
+                .sum::<usize>()
         );
         assert_eq!(CrafterKind::Crusher.inputs(), 1);
         assert_eq!(CrafterKind::Mill.inputs(), 1);
+    }
+
+    #[test]
+    fn a_tool_is_needed_but_never_consumed() {
+        let recipe = CraftRecipe::from_id("MakeSiliconBoule").expect("recette à gabarit");
+        let crucible = ItemKind::from_id("CeramicCrucible").unwrap();
+        let silicon = ItemKind::from_id("ElectronicSilicon").unwrap();
+        assert_eq!(recipe.tool(), Some(crucible));
+        assert_eq!(recipe.machine(), CrafterKind::Cleanroom);
+        let mut a = crafter(recipe);
+        assert_eq!(a.insert(silicon, 8), 8);
+        run_crafter(&mut a, recipe.duration_ticks() * 2, FULL_POWER);
+        assert_eq!(
+            a.state(),
+            MachineState::WaitingInput,
+            "pas de gabarit, pas de fabrication"
+        );
+        assert!(!a.wants_power());
+
+        assert_eq!(a.input_space_for(crucible), 1);
+        assert_eq!(a.insert(crucible, 2), 1, "un seul gabarit");
+        assert_eq!(a.insert(crucible, 1), 0, "logement occupé");
+        run_crafter(&mut a, recipe.duration_ticks() * 2, FULL_POWER);
+        assert_eq!(a.crafted_total(), 2);
+        assert_eq!(a.input(0).unwrap().count(), 0, "silicium consommé");
+        assert_eq!(
+            a.input(CRAFTER_TOOL_SLOT).unwrap().count(),
+            1,
+            "gabarit gardé"
+        );
+
+        // Il reste dans la machine : elle n'est pas vide, la recette ne change pas encore.
+        a.output_mut().take(50);
+        assert!(!a.is_empty());
+        assert!(!a.set_recipe(recipe));
+        assert_eq!(a.input_mut(CRAFTER_TOOL_SLOT).unwrap().take(1), 1);
+        assert!(a.is_empty());
     }
 
     /// Un assembleur sauvegardé avant le broyeur : deux entrées et pas de `kind`.
@@ -1281,6 +1695,11 @@ mod tests {
         assert_eq!(a.input(1).unwrap().count(), 7);
         assert_eq!(a.input(2).unwrap().count(), 0);
         assert_eq!(a.input(2).unwrap().capacity(), CRAFTER_SLOT_CAPACITY);
+        assert_eq!(
+            a.input(CRAFTER_TOOL_SLOT).unwrap().capacity(),
+            1,
+            "logement de gabarit"
+        );
         // Et l'aller-retour garde tout.
         let again: Crafter = ron::from_str(&ron::ser::to_string(&a).unwrap()).unwrap();
         assert_eq!(again.input(0).unwrap().count(), 4);
@@ -1296,5 +1715,74 @@ mod tests {
         assert_eq!(a.recipe(), None);
         assert_eq!(a.input(0).unwrap().count(), 4, "rien ne disparaît");
         assert_eq!(a.drop_foreign_recipe(), None);
+    }
+
+    #[test]
+    fn workbench_exposes_only_unlocked_solid_hand_craftable_recipes() {
+        let mut deliveries = crate::simulation::hub::Deliveries::default();
+        let starter = hand_craftable_recipes(&deliveries, false);
+        // Au départ : uniquement la fonte des minerais bruts, aucune recette verrouillée.
+        assert!(
+            starter
+                .iter()
+                .all(|r| matches!(r.id, HandRecipeId::Smelt(_)))
+        );
+        assert!(starter.iter().any(|r| r.output.0 == ItemKind::IronPlate));
+
+        // Débloquer Cartographie + Laminage ouvre les recettes du laminoir à l'établi.
+        deliveries.record(ItemKind::IronOre, 5, 0);
+        deliveries.record(ItemKind::CopperPlate, 40, 0);
+        let after_mill = hand_craftable_recipes(&deliveries, false);
+        assert!(
+            after_mill
+                .iter()
+                .any(|r| r.id == HandRecipeId::Craft(CraftRecipe::Wire))
+        );
+        assert!(
+            after_mill
+                .iter()
+                .any(|r| r.id == HandRecipeId::Craft(CraftRecipe::IronRod))
+        );
+        assert!(
+            !after_mill
+                .iter()
+                .any(|r| r.id == HandRecipeId::Craft(CraftRecipe::Gear))
+        );
+
+        // Même en créatif, aucune recette à fluide, gabarit, pétrole brut ou atelier lourd.
+        let creative = hand_craftable_recipes(&deliveries, true);
+        assert!(
+            !creative
+                .iter()
+                .any(|r| r.inputs.iter().any(|&(k, _)| k == ItemKind::CrudeOil))
+        );
+        assert!(
+            !creative
+                .iter()
+                .any(|r| r.id == HandRecipeId::Craft(CraftRecipe::CrushIron))
+        );
+    }
+
+    #[test]
+    fn workbench_crafting_is_atomic_and_handles_full_inventory() {
+        let deliveries = crate::simulation::hub::Deliveries::default();
+        let iron_plate = hand_craftable_recipes(&deliveries, false)
+            .into_iter()
+            .find(|r| r.output.0 == ItemKind::IronPlate)
+            .expect("plaque de fer à l'établi");
+        let mut inv = Inventory::new(1);
+        assert!(try_hand_craft(&iron_plate, &mut inv).is_err());
+
+        // 1 minerai dans une seule case : le consommer libère la case pour la plaque !
+        inv.add(ItemKind::IronOre, 1);
+        assert!(try_hand_craft(&iron_plate, &mut inv).is_ok());
+        assert_eq!(inv.count(ItemKind::IronOre), 0);
+        assert_eq!(inv.count(ItemKind::IronPlate), 1);
+
+        // 2 minerais dans 1 seule case : consommer 1 laisse 1 minerai, donc pas de place pour la plaque.
+        let mut tight = Inventory::new(1);
+        tight.add(ItemKind::IronOre, 2);
+        assert!(try_hand_craft(&iron_plate, &mut tight).is_err());
+        assert_eq!(tight.count(ItemKind::IronOre), 2, "aucune perte si plein");
     }
 }

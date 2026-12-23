@@ -19,11 +19,12 @@ use super::noise::{Perlin, SplitMix64};
 /// - v5 : biomes dans les nouveaux mondes de 8 km (relief, rochers, gisements, végétation).
 ///   Les mondes sans biomes (`WorldGenConfig::biomes` à `false`) ne changent pas.
 /// - v6 : gisements des minerais du catalogue, ajoutés après tous les autres.
-pub const WORLDGEN_VERSION: WorldGenVersion = WorldGenVersion(6);
+/// - v7 : poches de gaz hélié, ajoutées après les minerais du catalogue.
+pub const WORLDGEN_VERSION: WorldGenVersion = WorldGenVersion(7);
 /// Versions dont les sauvegardes restent compatibles : chaque version n'a fait qu'**ajouter**
 /// du contenu après l'existant (ou, en v5, qu'ajouter des biomes aux nouveaux mondes). Le
 /// terrain, les rochers et les gisements déjà générés gardent leurs positions et identifiants.
-pub const COMPATIBLE_WORLDGEN_VERSIONS: [u32; 4] = [2, 3, 4, 5];
+pub const COMPATIBLE_WORLDGEN_VERSIONS: [u32; 5] = [2, 3, 4, 5, 6];
 
 /// Au-delà de cette profondeur d'eau, on ne peut plus avancer à pied (mètres).
 pub const MAX_WADING_DEPTH_M: f32 = 1.2;

@@ -2,7 +2,10 @@
 //! convoyeur), la récolte des plantes (biomasse) et la destruction des rochers, hors mode
 //! construction.
 
+use crate::sound::{PlaySound, SoundCue};
 use bevy::prelude::*;
+
+use crate::cinema::HudRoot;
 
 use crate::app::PlayState;
 use crate::building::{BuildMode, Buildings};
@@ -11,6 +14,7 @@ use crate::inventory::ItemKind;
 use crate::player::{Player, PlayerInventory};
 use crate::simulation::Simulation;
 use crate::simulation::sim_world::BuildingId;
+use crate::ui::theme::{ACCENT, PANEL_BG, PANEL_EDGE, RADIUS};
 use crate::world::deposits::DepositId;
 use crate::world::rocks::RockId;
 use crate::world::vegetation::PlantId;
@@ -20,6 +24,8 @@ use crate::world::{
 
 /// Portée de la visée, en mètres.
 pub const REACH_M: f32 = 12.0;
+/// Durée d'un coup de minage manuel sur un gisement solide, en secondes.
+pub const HAND_MINE_DURATION_S: f32 = 0.75;
 
 /// Ce que le joueur vise : l'élément le plus proche le long du rayon de la caméra.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -40,6 +46,11 @@ pub enum Aim {
         distance: f32,
     },
     Conveyor {
+        id: BuildingId,
+        distance: f32,
+    },
+    /// Conduite de fluide.
+    Pipe {
         id: BuildingId,
         distance: f32,
     },
@@ -83,16 +94,39 @@ impl Aim {
 #[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
 pub struct Target(pub Aim);
 
+/// État du minage manuel d'un gisement solide (touche E maintenue).
+#[derive(Resource, Debug, Default, Clone, Copy, PartialEq)]
+pub struct HandMining {
+    pub deposit: Option<DepositId>,
+    /// Avancement entre 0 et 1 vers la prochaine récolte.
+    pub progress: f32,
+    /// Vrai si la tentative a échoué faute de place dans l'inventaire.
+    pub inventory_full: bool,
+}
+
+#[derive(Component)]
+struct MiningBar;
+
+#[derive(Component)]
+struct MiningFill;
+
 pub struct InteractionPlugin;
 
 impl Plugin for InteractionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Target>()
+            .init_resource::<HandMining>()
             .add_systems(
                 OnEnter(Screen::InGame),
-                spawn_crosshair.in_set(WorldSetup::Spawn),
+                (spawn_crosshair, spawn_mining_bar).in_set(WorldSetup::Spawn),
             )
-            .add_systems(OnExit(Screen::InGame), reset::<Target>)
+            .add_systems(OnEnter(PlayState::Running), show_crosshair::<true>)
+            .add_systems(OnExit(PlayState::Running), show_crosshair::<false>)
+            .add_systems(
+                OnExit(Screen::InGame),
+                (reset::<Target>, reset::<HandMining>),
+            )
+            .add_systems(OnExit(PlayState::Running), reset_mining_bar)
             .add_systems(
                 Update,
                 (
@@ -101,6 +135,8 @@ impl Plugin for InteractionPlugin {
                     highlight_plant,
                     destroy_rock,
                     harvest_plant,
+                    mine_deposit,
+                    update_mining_bar,
                 )
                     .chain()
                     .run_if(in_state(PlayState::Running)),
@@ -108,16 +144,35 @@ impl Plugin for InteractionPlugin {
     }
 }
 
+#[derive(Component)]
+struct Crosshair;
+
+fn show_crosshair<const VISIBLE: bool>(mut hair: Query<&mut Visibility, With<Crosshair>>) {
+    let wanted = if VISIBLE {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut visibility in &mut hair {
+        *visibility = wanted;
+    }
+}
+
 fn spawn_crosshair(mut commands: Commands) {
     commands
-        .spawn(Node {
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            position_type: PositionType::Absolute,
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            ..default()
-        })
+        .spawn((
+            HudRoot,
+            Crosshair,
+            Visibility::Hidden,
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                position_type: PositionType::Absolute,
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+        ))
         .with_child((
             Text::new("+"),
             TextFont::from_font_size(24.0),
@@ -179,6 +234,13 @@ pub fn update_target(
         .raycast_conveyors(&sim.world, origin, direction, nearest)
     {
         aim = Aim::Conveyor { id, distance };
+        nearest = distance;
+    }
+    if let Some((id, distance)) = buildings
+        .0
+        .raycast_pipes(&sim.world, origin, direction, nearest)
+    {
+        aim = Aim::Pipe { id, distance };
     }
     // N'écrit que si ça change, pour que `is_changed` reste significatif.
     target.set_if_neq(Target(aim));
@@ -225,6 +287,7 @@ fn destroy_rock(
     mut target: ResMut<Target>,
     mut rocks: ResMut<Rocks>,
     mut entities: ResMut<RockEntities>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     // En mode construction, le clic gauche pose un bâtiment.
     if build.active || !mouse.just_pressed(MouseButton::Left) {
@@ -235,6 +298,7 @@ fn destroy_rock(
     };
     // D'abord la donnée de jeu, ensuite l'affichage : le terrain n'est jamais touché.
     if rocks.0.destroy(id) {
+        sounds.write(PlaySound(SoundCue::Rock));
         if let Some(entity) = entities.0.remove(&id) {
             commands.entity(entity).despawn();
         }
@@ -290,6 +354,7 @@ fn harvest_plant(
     mut plants: ResMut<Plants>,
     mut entities: ResMut<PlantEntities>,
     mut inventory: ResMut<PlayerInventory>,
+    mut sounds: MessageWriter<PlaySound>,
 ) {
     if build.active || !mouse.just_pressed(MouseButton::Left) {
         return;
@@ -303,9 +368,11 @@ fn harvest_plant(
     let (name, biomass) = (plant.species.name(), plant.species.biomass());
     if inventory.0.space_for(ItemKind::Biomass) < biomass {
         info!("Inventaire plein : impossible de récolter");
+        sounds.write(PlaySound(SoundCue::Error));
         return;
     }
     if plants.0.harvest(id).is_some() {
+        sounds.write(PlaySound(SoundCue::Harvest));
         let added = inventory.0.add(ItemKind::Biomass, biomass);
         debug_assert_eq!(added, biomass, "place vérifiée avant la récolte");
         if let Some(entity) = entities.0.remove(&id) {
@@ -318,5 +385,127 @@ fn harvest_plant(
             id.0,
             plants.0.live_count()
         );
+    }
+}
+
+fn spawn_mining_bar(mut commands: Commands) {
+    commands
+        .spawn((
+            HudRoot,
+            MiningBar,
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Percent(50.0),
+                top: Val::Percent(58.0),
+                width: px(180.0),
+                height: px(10.0),
+                margin: UiRect::left(px(-90.0)),
+                padding: UiRect::all(px(1.0)),
+                border: UiRect::all(px(1.0)),
+                border_radius: BorderRadius::all(px(RADIUS)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(PANEL_BG),
+            BorderColor::all(PANEL_EDGE),
+        ))
+        .with_child((
+            MiningFill,
+            Node {
+                width: Val::Percent(0.0),
+                height: Val::Percent(100.0),
+                border_radius: BorderRadius::all(px(1.0)),
+                ..default()
+            },
+            BackgroundColor(ACCENT),
+        ));
+}
+
+fn reset_mining_bar(mut mining: ResMut<HandMining>, mut bars: Query<&mut Node, With<MiningBar>>) {
+    *mining = HandMining::default();
+    for mut node in &mut bars {
+        node.display = Display::None;
+    }
+}
+
+/// Maintenir E sur un gisement solide libre mine du minerai à la main (façon Satisfactory).
+#[allow(clippy::too_many_arguments)]
+fn mine_deposit(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    build: Res<BuildMode>,
+    target: Res<Target>,
+    deposits: Res<Deposits>,
+    sim: Res<Simulation>,
+    mut inventory: ResMut<PlayerInventory>,
+    mut mining: ResMut<HandMining>,
+    mut sounds: MessageWriter<PlaySound>,
+) {
+    let deposit_id = match target.0 {
+        Aim::Ground {
+            deposit: Some(id), ..
+        } if !build.active && keys.pressed(KeyCode::KeyE) => Some(id),
+        _ => None,
+    };
+    let Some(id) = deposit_id else {
+        if mining.deposit.is_some() || mining.inventory_full {
+            *mining = HandMining::default();
+        }
+        return;
+    };
+    let Some(deposit) = deposits.0.get(id) else {
+        *mining = HandMining::default();
+        return;
+    };
+    if !deposit.kind.is_hand_mineable() || sim.world.extractor_on(id).is_some() {
+        *mining = HandMining::default();
+        return;
+    }
+    let Some(ore) = ItemKind::ore_of(deposit.kind) else {
+        *mining = HandMining::default();
+        return;
+    };
+    if inventory.0.space_for(ore) == 0 {
+        if !mining.inventory_full {
+            sounds.write(PlaySound(SoundCue::Error));
+            mining.inventory_full = true;
+        }
+        mining.deposit = Some(id);
+        mining.progress = 0.0;
+        return;
+    }
+    if mining.deposit != Some(id) {
+        mining.deposit = Some(id);
+        mining.progress = 0.0;
+    }
+    mining.inventory_full = false;
+    mining.progress += time.delta_secs() / HAND_MINE_DURATION_S;
+    if mining.progress >= 1.0 {
+        mining.progress -= 1.0;
+        let amount = deposit.purity.hand_mine_yield();
+        let added = inventory.0.add(ore, amount);
+        if added > 0 {
+            sounds.write(PlaySound(SoundCue::Rock));
+            if inventory.0.space_for(ore) == 0 {
+                mining.progress = 0.0;
+                mining.inventory_full = true;
+            }
+        } else {
+            mining.progress = 0.0;
+            mining.inventory_full = true;
+            sounds.write(PlaySound(SoundCue::Error));
+        }
+    }
+}
+
+fn update_mining_bar(
+    mining: Res<HandMining>,
+    mut bar: Single<&mut Node, (With<MiningBar>, Without<MiningFill>)>,
+    mut fill: Single<&mut Node, (With<MiningFill>, Without<MiningBar>)>,
+) {
+    let active = mining.deposit.is_some() && mining.progress > 0.0;
+    bar.display = if active { Display::Flex } else { Display::None };
+    if active {
+        fill.width = Val::Percent(mining.progress.clamp(0.0, 1.0) * 100.0);
     }
 }

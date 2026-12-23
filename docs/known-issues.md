@@ -18,7 +18,7 @@
 | Répartiteur | Pas de filtre par objet : il répartit tout à tour de rôle. | Une ligne par type d'objet. |
 | Ports | Un seul convoyeur par entrée et par sortie (l'assembleur a trois entrées). | Répartiteur et fusionneur. |
 | Pentes | À pied, on gravit n'importe quelle pente. | Limite de pente à ajouter si gênant. |
-| Glisser-déposer | Pas de séparation de pile, pas de Maj+clic, pas de jet d'objet. | Boutons « Tout prendre », « Tout ranger », « Déposer du minerai ». |
+| Glisser-déposer | Pas de jet d'objet, pas de quantité au choix (seulement toute la pile, ou la moitié au clic droit). | Maj+clic, boutons « Tout prendre », « Tout ranger », « Déposer du minerai ». |
 | Énergie | Pas de stockage (batteries), générateurs sans carburant. | Prévu plus tard. |
 | Affichage lointain | Les bâtiments réapparaissent d'un coup à la distance d'affichage (150 m par défaut). | Réglable dans Options → « Distance d'affichage des bâtiments » (75 à 400 m). |
 | Visée d'un module | Un module est préféré au bâtiment s'il est touché jusqu'à 1 m derrière l'entrée dans la boîte du bâtiment (approximation). | Viser franchement le toit. |

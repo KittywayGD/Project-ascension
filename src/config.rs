@@ -29,11 +29,16 @@ pub struct LaunchOptions {
     pub bench: bool,
     /// Outil de développement : capture de l'écran titre puis fermeture.
     pub title_screenshot: Option<PathBuf>,
+    /// Taille (logique) de la fenêtre au lancement : `--window 1280x720`.
+    pub window: Option<(u32, u32)>,
+    /// Avec `--screenshot` : ne prendre que ces vues (`--views pause,options`).
+    pub views: Vec<String>,
 }
 
 pub const USAGE: &str = "Usage : cargo dev -- [--seed <entier>] [--size <512|8192>] [--demo] \
 [--showcase[=chests]] \
-[--name <nom>] [--load <emplacement>] [--screenshot <fichier.png> [--bench]] [--title-screenshot <fichier.png>]";
+[--name <nom>] [--load <emplacement>] [--screenshot <fichier.png> [--bench] [--views a,b]] \
+[--title-screenshot <fichier.png>] [--window <largeur>x<hauteur>]";
 
 impl Default for LaunchOptions {
     fn default() -> Self {
@@ -47,6 +52,8 @@ impl Default for LaunchOptions {
             screenshot: None,
             bench: false,
             title_screenshot: None,
+            window: None,
+            views: Vec::new(),
         }
     }
 }
@@ -103,6 +110,27 @@ impl LaunchOptions {
                 "--title-screenshot" => {
                     options.title_screenshot = Some(PathBuf::from(value("titre.png")?));
                 }
+                "--window" => {
+                    let value = value("1280x720")?;
+                    options.window = value
+                        .split_once('x')
+                        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+                        .filter(|&(w, h): &(u32, u32)| {
+                            (320..=8192).contains(&w) && (240..=8192).contains(&h)
+                        })
+                        .map(Some)
+                        .ok_or(format!(
+                            "taille de fenêtre invalide : « {value} » (ex. 1280x720)"
+                        ))?;
+                }
+                "--views" => {
+                    options.views = value("pause,options")?
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                        .map(String::from)
+                        .collect();
+                }
                 _ => return Err(format!("option inconnue : {arg}")),
             }
         }
@@ -120,6 +148,11 @@ impl LaunchOptions {
         if options.demo && options.showcase.is_some() {
             return Err(
                 "--demo et --showcase construisent deux usines : choisir l'une des deux".into(),
+            );
+        }
+        if !options.views.is_empty() && options.screenshot.is_none() {
+            return Err(
+                "--views choisit des vues de --screenshot : ajouter --screenshot vue.png".into(),
             );
         }
         if options.bench && options.screenshot.is_none() {
@@ -220,6 +253,23 @@ mod tests {
         assert_eq!(parse(&["--size", "512"]).unwrap().size_m, 512);
         assert!(parse(&["--size", "1000"]).is_err());
         assert!(parse(&["--load", "ile", "--size=512"]).is_err());
+    }
+
+    #[test]
+    fn window_size_and_views() {
+        let options = parse(&[
+            "--screenshot",
+            "vue.png",
+            "--views",
+            "pause, machine",
+            "--window=1280x720",
+        ])
+        .unwrap();
+        assert_eq!(options.window, Some((1280, 720)));
+        assert_eq!(options.views, ["pause", "machine"]);
+        assert!(parse(&["--window", "grand"]).is_err());
+        assert!(parse(&["--window", "10x10"]).is_err());
+        assert!(parse(&["--views", "pause"]).is_err());
     }
 
     #[test]

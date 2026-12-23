@@ -13,10 +13,11 @@ use bevy::pbr::{AtmosphereSettings, DistanceFog, FogFalloff};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 
+use super::daynight::{Daylight, Sun};
 use crate::game::Persistent;
 
 /// Exposition de la caméra (EV100). Plus haut = image plus sombre.
-const EXPOSURE_EV100: f32 = 13.0;
+pub const EXPOSURE_EV100: f32 = 13.0;
 
 /// Facteur appliqué aux émissions des matériaux pour qu'elles ressortent sous
 /// l'exposition « plein soleil » (et déclenchent le bloom).
@@ -24,14 +25,6 @@ pub const GLOW: f32 = 12.0;
 
 /// Couleur de la brume lointaine, proche du bas du ciel.
 pub const HAZE_COLOR: Color = Color::srgb(0.72, 0.80, 0.90);
-
-/// Hauteur angulaire du soleil au-dessus de l'horizon, en degrés : assez bas pour des
-/// ombres longues qui détachent les volumes, assez haut pour ne pas tout assombrir.
-const SUN_ELEVATION_DEG: f32 = 38.0;
-/// Dans les mondes à biomes : plus bas, lumière rasante et plus chaude.
-const BIOME_SUN_ELEVATION_DEG: f32 = 29.0;
-/// Direction d'où vient le soleil (0° = nord, -Z), en degrés.
-const SUN_AZIMUTH_DEG: f32 = 215.0;
 
 pub struct SkyPlugin;
 
@@ -96,30 +89,22 @@ fn spawn_atmosphere(mut commands: Commands, mut mediums: ResMut<Assets<Scatterin
     ));
 }
 
-/// Hauteur du soleil, selon que le monde a des biomes ou non.
-pub fn sun_elevation_deg(biomes: bool) -> f32 {
-    if biomes {
-        BIOME_SUN_ELEVATION_DEG
-    } else {
-        SUN_ELEVATION_DEG
-    }
-}
-
-/// Direction de la lumière du soleil (du soleil vers le sol).
-pub fn sun_direction(elevation_deg: f32) -> Vec3 {
+/// Direction **vers** un astre, à partir de sa hauteur au-dessus de l'horizon et de son
+/// azimut (0° = nord, -Z ; 90° = est, +X), en degrés.
+pub fn direction_to(elevation_deg: f32, azimuth_deg: f32) -> Vec3 {
     let elevation = elevation_deg.to_radians();
-    let azimuth = SUN_AZIMUTH_DEG.to_radians();
-    let towards_sun = Vec3::new(
+    let azimuth = azimuth_deg.to_radians();
+    Vec3::new(
         azimuth.sin() * elevation.cos(),
         elevation.sin(),
         -azimuth.cos() * elevation.cos(),
-    );
-    -towards_sun
+    )
 }
 
 fn spawn_sun(mut commands: Commands) {
     commands.spawn((
         Name::new("Soleil"),
+        Sun,
         Persistent,
         DirectionalLight {
             illuminance: lux::RAW_SUNLIGHT,
@@ -135,7 +120,7 @@ fn spawn_sun(mut commands: Commands) {
             ..default()
         }
         .build(),
-        Transform::default().looking_to(sun_direction(SUN_ELEVATION_DEG), Vec3::Y),
+        Transform::default().looking_to(-Daylight::default().to_sun, Vec3::Y),
     ));
 }
 
@@ -144,13 +129,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sun_shines_downwards_at_the_chosen_elevation() {
-        for biomes in [false, true] {
-            let wanted = sun_elevation_deg(biomes);
-            let dir = sun_direction(wanted);
-            assert!((dir.length() - 1.0).abs() < 1e-5);
-            let elevation = (-dir.y).asin().to_degrees();
-            assert!((elevation - wanted).abs() < 1e-3);
-        }
+    fn directions_follow_the_compass() {
+        let near = |a: Vec3, b: Vec3| a.distance(b) < 1e-5;
+        assert!(near(direction_to(0.0, 0.0), Vec3::NEG_Z));
+        assert!(near(direction_to(0.0, 90.0), Vec3::X));
+        assert!(near(direction_to(0.0, 180.0), Vec3::Z));
+        assert!(near(direction_to(90.0, 123.0), Vec3::Y));
+        assert!((direction_to(35.0, 211.0).length() - 1.0).abs() < 1e-5);
     }
 }

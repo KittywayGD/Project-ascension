@@ -33,7 +33,8 @@
               {"id": "Hub", "name": "Hub de livraison"},
               {"id": "Pole", "name": "Poteau électrique"},
               {"id": "Furnace", "name": "Four"},
-              {"id": "Storage", "name": "Coffre"}
+              {"id": "Storage", "name": "Coffre"},
+              {"id": "Workbench", "name": "Établi"}
             ],
             "recipes": [
               {"id": "SmeltIronOre", "name": "Fonte du minerai de fer"},
@@ -204,6 +205,62 @@
           "unlocks": {
             "buildings": [
               {"id": "SmartSplitter", "name": "Répartiteur intelligent"}
+            ]
+          }
+        },
+        {
+          "id": "PocketExpansion1",
+          "name": "Poches industrielles",
+          "optional": true,
+          "requires": {
+            "technologies": ["Logistics", "CopperWorks"],
+            "hub_deliveries": {"IronPlate": 60, "IronRod": 30}
+          },
+          "unlocks": {
+            "features": [
+              {"id": "inventory_slots_1", "name": "Inventaire étendu (+9 cases)"}
+            ]
+          }
+        },
+        {
+          "id": "PocketExpansion2",
+          "name": "Sac d’expédition",
+          "optional": true,
+          "requires": {
+            "technologies": ["PocketExpansion1", "Steelworks", "Electronics"],
+            "hub_deliveries": {"SteelPlate": 40, "Circuit": 30}
+          },
+          "unlocks": {
+            "features": [
+              {"id": "inventory_slots_2", "name": "Sac d’expédition (+9 cases)"}
+            ]
+          }
+        },
+        {
+          "id": "MobilityBoots1",
+          "name": "Bottes renforcées",
+          "optional": true,
+          "requires": {
+            "technologies": ["Mechanical"],
+            "hub_deliveries": {"IronGear": 30, "ElectricMotor": 10}
+          },
+          "unlocks": {
+            "features": [
+              {"id": "exo_boots_1", "name": "Bottes renforcées (+35 % vitesse)"}
+            ]
+          }
+        },
+        {
+          "id": "MobilityBoots2",
+          "name": "Exosquelette motorisé",
+          "optional": true,
+          "requires": {
+            "technologies": ["MobilityBoots1", "AdvancedElectronics", "Steelworks"],
+            "hub_deliveries": {"ElectricMotor": 25, "AdvancedCircuit": 20, "SteelPlate": 60}
+          },
+          "unlocks": {
+            "features": [
+              {"id": "exo_boots_2", "name": "Exosquelette motorisé (+75 % vitesse)"}
             ]
           }
         },

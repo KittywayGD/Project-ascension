@@ -5,10 +5,13 @@
 //! rayon autour de lui. Les **données** du monde, elles, sont complètes et ne bougent pas.
 
 pub mod biome;
+pub mod clouds;
+pub mod daynight;
 pub mod decor;
 pub mod deposits;
 pub mod generation;
 pub mod grass;
+pub mod horizon;
 pub mod mood;
 pub mod noise;
 pub mod rocks;
@@ -16,10 +19,13 @@ pub mod sky;
 pub mod spatial;
 pub mod terrain;
 pub mod vegetation;
+pub mod wind;
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use bevy::asset::io::embedded::EmbeddedAssetRegistry;
 use bevy::prelude::*;
 
 use crate::game::{Screen, WorldSetup, reset};
@@ -106,31 +112,127 @@ impl RockMaterials {
     }
 }
 
+/// Modèles 3D de nature (flore par espèce et formations géologiques) embarqués dans le binaire.
+const EMBEDDED_NATURE_MODELS: [(&str, &[u8]); 18] = [
+    (
+        "models/nature/rock_0.glb",
+        include_bytes!("../../assets/models/nature/rock_0.glb"),
+    ),
+    (
+        "models/nature/rock_1.glb",
+        include_bytes!("../../assets/models/nature/rock_1.glb"),
+    ),
+    (
+        "models/nature/rock_2.glb",
+        include_bytes!("../../assets/models/nature/rock_2.glb"),
+    ),
+    (
+        "models/nature/broadleaf_0.glb",
+        include_bytes!("../../assets/models/nature/broadleaf_0.glb"),
+    ),
+    (
+        "models/nature/broadleaf_1.glb",
+        include_bytes!("../../assets/models/nature/broadleaf_1.glb"),
+    ),
+    (
+        "models/nature/broadleaf_2.glb",
+        include_bytes!("../../assets/models/nature/broadleaf_2.glb"),
+    ),
+    (
+        "models/nature/willow_0.glb",
+        include_bytes!("../../assets/models/nature/willow_0.glb"),
+    ),
+    (
+        "models/nature/willow_1.glb",
+        include_bytes!("../../assets/models/nature/willow_1.glb"),
+    ),
+    (
+        "models/nature/conifer_0.glb",
+        include_bytes!("../../assets/models/nature/conifer_0.glb"),
+    ),
+    (
+        "models/nature/conifer_1.glb",
+        include_bytes!("../../assets/models/nature/conifer_1.glb"),
+    ),
+    (
+        "models/nature/conifer_2.glb",
+        include_bytes!("../../assets/models/nature/conifer_2.glb"),
+    ),
+    (
+        "models/nature/trunk.glb",
+        include_bytes!("../../assets/models/nature/trunk.glb"),
+    ),
+    (
+        "models/nature/cactus_0.glb",
+        include_bytes!("../../assets/models/nature/cactus_0.glb"),
+    ),
+    (
+        "models/nature/cactus_1.glb",
+        include_bytes!("../../assets/models/nature/cactus_1.glb"),
+    ),
+    (
+        "models/nature/dead_tree_0.glb",
+        include_bytes!("../../assets/models/nature/dead_tree_0.glb"),
+    ),
+    (
+        "models/nature/dead_tree_1.glb",
+        include_bytes!("../../assets/models/nature/dead_tree_1.glb"),
+    ),
+    (
+        "models/nature/reeds.glb",
+        include_bytes!("../../assets/models/nature/reeds.glb"),
+    ),
+    (
+        "models/nature/nugget.glb",
+        include_bytes!("../../assets/models/nature/nugget.glb"),
+    ),
+];
+
 pub struct WorldPlugin;
 
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((sky::SkyPlugin, mood::MoodPlugin))
-            .init_resource::<StreamedWorld>()
-            .init_resource::<grass::GrassCells>()
-            // La heightmap existe avant que le joueur ne cherche son point d'apparition.
-            .add_systems(
-                OnEnter(Screen::InGame),
-                generate_world.in_set(WorldSetup::Generate),
+        let embedded = app.world().resource::<EmbeddedAssetRegistry>();
+        for (path, bytes) in EMBEDDED_NATURE_MODELS {
+            embedded.insert_asset(PathBuf::from(path), Path::new(path), bytes);
+        }
+        app.add_plugins((
+            sky::SkyPlugin,
+            daynight::DayNightPlugin,
+            mood::MoodPlugin,
+            clouds::CloudsPlugin,
+        ))
+        .init_resource::<StreamedWorld>()
+        .init_resource::<grass::GrassCells>()
+        .init_resource::<horizon::HorizonState>()
+        // La heightmap existe avant que le joueur ne cherche son point d'apparition.
+        .add_systems(
+            OnEnter(Screen::InGame),
+            generate_world.in_set(WorldSetup::Generate),
+        )
+        .add_systems(
+            OnEnter(Screen::InGame),
+            (setup_world_display, spawn_water).in_set(WorldSetup::Spawn),
+        )
+        .add_systems(
+            Update,
+            (
+                stream_terrain,
+                stream_props,
+                horizon::stream_horizon,
+                grass::stream_grass,
+                wind::animate_foliage,
             )
-            .add_systems(
-                OnEnter(Screen::InGame),
-                (setup_world_display, spawn_water).in_set(WorldSetup::Spawn),
-            )
-            .add_systems(
-                Update,
-                (stream_terrain, stream_props, grass::stream_grass)
-                    .run_if(in_state(Screen::InGame)),
-            )
-            .add_systems(
-                OnExit(Screen::InGame),
-                (reset::<StreamedWorld>, reset::<grass::GrassCells>),
-            );
+                .run_if(in_state(Screen::InGame)),
+        )
+        .add_systems(
+            OnExit(Screen::InGame),
+            (
+                reset::<StreamedWorld>,
+                reset::<grass::GrassCells>,
+                reset::<horizon::HorizonState>,
+            ),
+        );
     }
 }
 
@@ -165,12 +267,13 @@ struct PropCell;
 #[derive(Resource, Debug)]
 struct PropAssets {
     terrain: Handle<StandardMaterial>,
-    rock: Handle<Mesh>,
-    round: Handle<Mesh>,
-    cone: Handle<Mesh>,
+    rocks: Vec<Handle<Mesh>>,
+    broadleaf: Vec<Handle<Mesh>>,
+    willow: Vec<Handle<Mesh>>,
+    conifer: Vec<Handle<Mesh>>,
     trunk: Handle<Mesh>,
-    cactus: Handle<Mesh>,
-    dead_tree: Handle<Mesh>,
+    cactus: Vec<Handle<Mesh>>,
+    dead_tree: Vec<Handle<Mesh>>,
     reeds: Handle<Mesh>,
     bark: Handle<StandardMaterial>,
     nugget: Handle<Mesh>,
@@ -249,13 +352,14 @@ const CELLS_PER_FRAME: usize = 6;
 
 /// Rayon d'affichage du décor : trois fois la distance d'affichage des bâtiments,
 /// pour que forêts et rochers ne disparaissent pas juste derrière les usines.
-fn prop_radius(settings: &Settings) -> f32 {
+pub(super) fn prop_radius(settings: &Settings) -> f32 {
     (settings.view_distance_m as f32 * 3.0).clamp(300.0, 900.0)
 }
 
 /// Maillages et matériaux du décor ; l'affichage lui-même suit le joueur.
 fn setup_world_display(
     mut commands: Commands,
+    asset_server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     terrain: Res<Terrain>,
@@ -268,11 +372,28 @@ fn setup_world_display(
         perceptual_roughness: 0.95,
         ..default()
     };
+    let load_nature = |name: &str| {
+        asset_server.load(
+            GltfAssetLabel::Primitive {
+                mesh: 0,
+                primitive: 0,
+            }
+            .from_asset(format!("embedded://models/nature/{name}.glb")),
+        )
+    };
 
-    // Rochers : icosphère peu subdivisée + normales plates, aspect taillé.
-    let rock = meshes.add(faceted(
-        Sphere::new(1.0).mesh().ico(1).expect("icosphère valide"),
-    ));
+    // Rochers : 3 variantes géologiques (strates, granit anguleux, affleurement).
+    let rocks = if biomes {
+        vec![
+            load_nature("rock_0"),
+            load_nature("rock_1"),
+            load_nature("rock_2"),
+        ]
+    } else {
+        vec![meshes.add(faceted(
+            Sphere::new(1.0).mesh().ico(1).expect("icosphère valide"),
+        ))]
+    };
     commands.insert_resource(RockMaterials {
         normal: Biome::ALL
             .into_iter()
@@ -392,6 +513,10 @@ fn setup_world_display(
                 Color::srgb(0.76, 0.88, 0.74),
                 LinearRgba::rgb(0.081, 0.108, 0.077),
             ),
+            ResourceKind::Helium => ore(
+                Color::srgb(0.42, 0.88, 0.84),
+                LinearRgba::rgb(0.06, 0.24, 0.22),
+            ),
         })
         .collect();
 
@@ -402,25 +527,46 @@ fn setup_world_display(
             perceptual_roughness: 0.95,
             ..default()
         }),
-        rock,
-        round: meshes.add(if biomes {
-            sunlit(faceted(cluster_mesh()))
+        rocks,
+        broadleaf: if biomes {
+            vec![
+                load_nature("broadleaf_0"),
+                load_nature("broadleaf_1"),
+                load_nature("broadleaf_2"),
+            ]
         } else {
-            faceted(Sphere::new(1.0).mesh().ico(1).expect("icosphère valide"))
-        }),
-        cone: meshes.add(if biomes {
-            sunlit(faceted(tiered_cone_mesh()))
+            vec![meshes.add(faceted(
+                Sphere::new(1.0).mesh().ico(1).expect("icosphère valide"),
+            ))]
+        },
+        willow: if biomes {
+            vec![load_nature("willow_0"), load_nature("willow_1")]
         } else {
-            faceted(Cone::new(1.0, 1.0).mesh().resolution(7).build())
-        }),
-        trunk: meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(6).build()),
-        cactus: meshes.add(sunlit(faceted(cactus_mesh()))),
-        dead_tree: meshes.add(sunlit(faceted(dead_tree_mesh()))),
-        reeds: meshes.add(sunlit(faceted(reeds_mesh()))),
+            vec![meshes.add(faceted(
+                Sphere::new(1.0).mesh().ico(1).expect("icosphère valide"),
+            ))]
+        },
+        conifer: if biomes {
+            vec![
+                load_nature("conifer_0"),
+                load_nature("conifer_1"),
+                load_nature("conifer_2"),
+            ]
+        } else {
+            vec![meshes.add(faceted(
+                Cone::new(1.0, 1.0).mesh().resolution(7).build(),
+            ))]
+        },
+        trunk: if biomes {
+            load_nature("trunk")
+        } else {
+            meshes.add(Cylinder::new(1.0, 1.0).mesh().resolution(6).build())
+        },
+        cactus: vec![load_nature("cactus_0"), load_nature("cactus_1")],
+        dead_tree: vec![load_nature("dead_tree_0"), load_nature("dead_tree_1")],
+        reeds: load_nature("reeds"),
         bark: materials.add(matte(Color::srgb(0.36, 0.25, 0.16))),
-        nugget: meshes.add(faceted(
-            Sphere::new(1.0).mesh().ico(0).expect("icosphère valide"),
-        )),
+        nugget: load_nature("nugget"),
         ores,
     });
     commands.insert_resource(RockEntities::default());
@@ -589,11 +735,12 @@ fn spawn_rock(
     assets: &PropAssets,
     material: Handle<StandardMaterial>,
 ) -> Entity {
+    let mesh = &assets.rocks[rock.id.0 as usize % assets.rocks.len()];
     commands
         .spawn((
             Name::new(format!("Rocher #{}", rock.id.0)),
             ChildOf(root),
-            Mesh3d(assets.rock.clone()),
+            Mesh3d(mesh.clone()),
             MeshMaterial3d(material),
             Transform::from_translation(rock.center())
                 .with_rotation(Quat::from_rotation_y(rock.yaw))
@@ -604,7 +751,7 @@ fn spawn_rock(
 
 /// Teintes du feuillage. Une plante prend celle de son rang (identifiant modulo le nombre de
 /// teintes) : une teinte citée une fois sur huit habille une plante sur huit.
-fn leaf_shades(species: Species, biomes: bool) -> &'static [(f32, f32, f32)] {
+pub(super) fn leaf_shades(species: Species, biomes: bool) -> &'static [(f32, f32, f32)] {
     if !biomes {
         // Mondes d'avant les biomes : deux verts.
         return &[(0.20, 0.42, 0.18), (0.27, 0.50, 0.20)];
@@ -652,129 +799,6 @@ fn leaf_shades(species: Species, biomes: bool) -> &'static [(f32, f32, f32)] {
     }
 }
 
-/// Dégradé vertical appliqué à un feuillage : dessous à l'ombre, sommet au soleil.
-fn sunlit(mesh: Mesh) -> Mesh {
-    let Some(bevy::mesh::VertexAttributeValues::Float32x3(positions)) =
-        mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-    else {
-        return mesh;
-    };
-    let (low, high) = positions.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
-        (lo.min(p[1]), hi.max(p[1]))
-    });
-    let (shade, light) = (Vec3::new(0.62, 0.60, 0.62), Vec3::new(1.22, 1.14, 0.92));
-    let colors: Vec<[f32; 4]> = positions
-        .iter()
-        .map(|p| {
-            let t = (p[1] - low) / (high - low).max(1e-3);
-            shade.lerp(light, t).extend(1.0).to_array()
-        })
-        .collect();
-    mesh.with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
-}
-
-/// Houppier fait de trois boules (une forêt en affiche des milliers), à peu près inscrit dans une sphère de rayon 1.
-fn cluster_mesh() -> Mesh {
-    let ball = |x: f32, y: f32, z: f32, r: f32| {
-        Sphere::new(r)
-            .mesh()
-            .ico(1)
-            .expect("icosphère valide")
-            .transformed_by(Transform::from_xyz(x, y, z))
-    };
-    merged([
-        ball(0.0, 0.26, 0.0, 0.74),
-        ball(0.36, -0.26, 0.20, 0.64),
-        ball(-0.34, -0.30, -0.16, 0.66),
-    ])
-}
-
-/// Conifère à trois étages, de hauteur 1 centrée et de rayon 1.
-fn tiered_cone_mesh() -> Mesh {
-    let tier = |y: f32, r: f32, h: f32| {
-        Mesh::from(Cone::new(r, h).mesh().resolution(8)).transformed_by(
-            Transform::from_xyz(0.0, y - 0.5 + h / 2.0, 0.0)
-                .with_rotation(Quat::from_rotation_y(y * 2.0)),
-        )
-    };
-    merged([
-        tier(0.0, 1.0, 0.50),
-        tier(0.26, 0.76, 0.44),
-        tier(0.54, 0.50, 0.46),
-    ])
-}
-
-/// Assemble des morceaux en un seul maillage (mêmes attributs : primitives de Bevy).
-fn merged(parts: impl IntoIterator<Item = Mesh>) -> Mesh {
-    parts
-        .into_iter()
-        .reduce(|mut whole, part| {
-            whole.merge(&part).expect("primitives compatibles");
-            whole
-        })
-        .expect("au moins un morceau")
-}
-
-/// Cactus candélabre, de hauteur 1 et de rayon 1.
-fn cactus_mesh() -> Mesh {
-    let column = |x: f32, from: f32, to: f32, r: f32| {
-        Mesh::from(Cylinder::new(r, to - from).mesh().resolution(7))
-            .transformed_by(Transform::from_xyz(x, (from + to) / 2.0, 0.0))
-    };
-    let arm = |x: f32, y: f32| {
-        Mesh::from(Cylinder::new(0.5, 1.0).mesh().resolution(6)).transformed_by(
-            Transform::from_xyz(x, y, 0.0)
-                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
-                // Après rotation : longueur en x, épaisseur réduite par la hauteur de la plante.
-                .with_scale(Vec3::new(0.07, 0.55, 0.36)),
-        )
-    };
-    merged([
-        column(0.0, 0.0, 1.0, 0.30),
-        arm(0.45, 0.40),
-        column(0.72, 0.37, 0.74, 0.20),
-        arm(-0.45, 0.54),
-        column(-0.72, 0.51, 0.86, 0.20),
-    ])
-}
-
-/// Tronc nu et quelques branches, de hauteur 1 et de rayon 1.
-fn dead_tree_mesh() -> Mesh {
-    let trunk = Mesh::from(Cone::new(0.17, 1.0).mesh().resolution(6))
-        .transformed_by(Transform::from_xyz(0.0, 0.5, 0.0));
-    let branch = |yaw: f32, y: f32, length: f32| {
-        Mesh::from(Cone::new(0.07, length).mesh().resolution(5)).transformed_by(
-            Transform::from_xyz(0.0, y, 0.0)
-                * Transform::from_rotation(
-                    Quat::from_rotation_y(yaw) * Quat::from_rotation_z(-0.85),
-                )
-                * Transform::from_xyz(0.0, length / 2.0, 0.0),
-        )
-    };
-    merged([
-        trunk,
-        branch(0.3, 0.42, 0.75),
-        branch(2.3, 0.52, 0.62),
-        branch(4.1, 0.60, 0.55),
-        branch(5.4, 0.70, 0.40),
-    ])
-}
-
-/// Touffe de roseaux, de hauteur 1 et de rayon 1.
-fn reeds_mesh() -> Mesh {
-    merged((0..9).map(|k| {
-        let k = k as f32;
-        // Répartition en spirale (angle d'or), tiges plus penchées vers le bord.
-        let (angle, d) = (k * 2.4, (k / 9.0).sqrt() * 0.75);
-        let height = 1.0 - 0.35 * (k * 0.37).fract();
-        Mesh::from(Cone::new(0.07, height).mesh().resolution(4)).transformed_by(
-            Transform::from_xyz(angle.cos() * d, height / 2.0, angle.sin() * d).with_rotation(
-                Quat::from_axis_angle(Vec3::new(angle.sin(), 0.0, -angle.cos()), 0.15 * d),
-            ),
-        )
-    }))
-}
-
 /// Plante : un tronc et un feuillage, ou une seule pièce (buissons, cactus, arbres morts).
 fn spawn_plant(
     commands: &mut Commands,
@@ -793,14 +817,17 @@ fn spawn_plant(
             Visibility::default(),
         ))
         .id();
-    // Maillage du feuillage et part de la hauteur occupée par le tronc (0 : pas de tronc).
+    // Maillage du feuillage (variante tirée de l'identifiant stable) et part du tronc.
+    let v = plant.id.0 as usize;
     let (mesh, trunk_share) = match plant.species {
-        Species::Broadleaf => (&assets.round, 0.5),
-        Species::Willow => (&assets.round, 0.6),
-        Species::Conifer | Species::SnowyConifer => (&assets.cone, 0.3),
-        Species::Bush | Species::DryShrub => (&assets.round, 0.0),
-        Species::Cactus => (&assets.cactus, 0.0),
-        Species::DeadTree => (&assets.dead_tree, 0.0),
+        Species::Broadleaf => (&assets.broadleaf[v % assets.broadleaf.len()], 0.5),
+        Species::Willow => (&assets.willow[v % assets.willow.len()], 0.6),
+        Species::Conifer | Species::SnowyConifer => {
+            (&assets.conifer[v % assets.conifer.len()], 0.3)
+        }
+        Species::Bush | Species::DryShrub => (&assets.broadleaf[v % assets.broadleaf.len()], 0.0),
+        Species::Cactus => (&assets.cactus[v % assets.cactus.len()], 0.0),
+        Species::DeadTree => (&assets.dead_tree[v % assets.dead_tree.len()], 0.0),
         Species::Reeds => (&assets.reeds, 0.0),
     };
     let trunk_h = h * trunk_share;
@@ -832,14 +859,28 @@ fn spawn_plant(
             ))
         }
     };
-    let crown = commands
-        .spawn((
-            ChildOf(plant_root),
-            Mesh3d(mesh.clone()),
-            MeshMaterial3d(materials.leaves(plant).clone()),
-            crown_transform,
-        ))
-        .id();
+    let mut crown_cmd = commands.spawn((
+        ChildOf(plant_root),
+        Mesh3d(mesh.clone()),
+        MeshMaterial3d(materials.leaves(plant).clone()),
+        crown_transform,
+    ));
+    let sway_amp = match plant.species {
+        Species::Reeds => 0.075,
+        Species::Willow => 0.050,
+        Species::Broadleaf | Species::Bush | Species::DryShrub => 0.032,
+        Species::Conifer | Species::SnowyConifer => 0.024,
+        Species::Cactus | Species::DeadTree => 0.0,
+    };
+    if sway_amp > 0.0 {
+        crown_cmd.insert(wind::FoliageSway {
+            world_xz: Vec2::new(plant.x, plant.z),
+            amplitude: sway_amp,
+            phase: (plant.id.0 as f32 * 1.618_034) % std::f32::consts::TAU,
+            base_rotation: crown_transform.rotation,
+        });
+    }
+    let crown = crown_cmd.id();
     PlantEntity {
         root: plant_root,
         crown,
@@ -904,4 +945,21 @@ fn spawn_water(
             ..default()
         })),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nature_models_are_valid_glbs_with_vertex_colors() {
+        for (path, glb) in EMBEDDED_NATURE_MODELS {
+            let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+            let json = std::str::from_utf8(&glb[20..20 + json_len]).unwrap();
+            assert!(
+                json.contains("\"meshes\"") && json.contains("\"COLOR_0\""),
+                "{path} : maillage avec couleurs de sommets attendu"
+            );
+        }
+    }
 }

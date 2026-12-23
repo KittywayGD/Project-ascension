@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::collision::{Obstacle, ray_aabb};
 use crate::simulation::energy::POLE_RANGE_M;
+use crate::simulation::fluids::{FluidPort, PipeError};
 use crate::simulation::modules::{ModuleError, ModuleKind};
 use crate::simulation::sim_world::{BuildingId, BuildingKind, ConveyorError, SimWorld};
 use crate::world::deposits::{DepositField, DepositId, INTAKE_MIN_DEPTH_M};
@@ -47,6 +48,24 @@ pub struct Dims {
     pub height: f32,
     /// Hauteur d'accroche des câbles au-dessus du plateau.
     pub cable_height: f32,
+}
+
+/// Hauteur des ateliers génériques (presse, tour, fonderie, bobineuse, four de verrerie).
+pub fn workshop_height(kind: BuildingKind) -> f32 {
+    match kind {
+        BuildingKind::Press => 3.2,
+        BuildingKind::Foundry => 3.4,
+        BuildingKind::Kiln => 2.8,
+        BuildingKind::ProcessPlant => 3.0,
+        // Colonne de distillation.
+        BuildingKind::Refinery => 4.6,
+        BuildingKind::ElectrolysisCell => 2.2,
+        BuildingKind::Bench => 2.2,
+        BuildingKind::Autoclave => 3.0,
+        BuildingKind::Cleanroom => 3.2,
+        BuildingKind::Hangar => 3.8,
+        _ => 2.4,
+    }
 }
 
 pub fn dims(kind: BuildingKind) -> Dims {
@@ -100,16 +119,50 @@ pub fn dims(kind: BuildingKind) -> Dims {
             height: 2.3,
             cable_height: 1.6,
         },
+        BuildingKind::Press
+        | BuildingKind::Lathe
+        | BuildingKind::Foundry
+        | BuildingKind::Winder
+        | BuildingKind::Kiln
+        | BuildingKind::ProcessPlant
+        | BuildingKind::Refinery
+        | BuildingKind::ElectrolysisCell
+        | BuildingKind::Bench
+        | BuildingKind::Autoclave
+        | BuildingKind::Cleanroom
+        | BuildingKind::Hangar => Dims {
+            half: 1.5,
+            // Jusqu'au sommet du bloc de l'atelier (voir `workshop_look` dans `building/mod.rs`).
+            height: workshop_height(kind),
+            cable_height: 1.7,
+        },
         BuildingKind::BiomassBurner => Dims {
             half: 1.0,
             // Jusqu'au haut de la cheminée.
             height: 2.7,
             cable_height: 1.5,
         },
-        BuildingKind::Splitter | BuildingKind::Merger => Dims {
+        BuildingKind::Splitter | BuildingKind::SmartSplitter | BuildingKind::Merger => Dims {
             half: 1.0,
             height: 1.1,
             cable_height: 0.0,
+        },
+        BuildingKind::Workbench => Dims {
+            half: 1.0,
+            height: 1.5,
+            cable_height: 0.0,
+        },
+        BuildingKind::SurveyStation => Dims {
+            half: 1.0,
+            // Jusqu'au haut de l'antenne radar.
+            height: 3.4,
+            cable_height: 1.8,
+        },
+        BuildingKind::AccumulatorBank => Dims {
+            half: 1.5,
+            // Jusqu'au sommet des barres collectrices.
+            height: 2.5,
+            cable_height: 2.0,
         },
         BuildingKind::Foundation => Dims {
             half: FOUNDATION_CELL_M / 2.0,
@@ -122,6 +175,29 @@ pub fn dims(kind: BuildingKind) -> Dims {
             // Jusqu'au haut de la cheminée.
             height: 4.6,
             cable_height: 2.6,
+        },
+        BuildingKind::WaterIntake => Dims {
+            half: 1.0,
+            // Jusqu'au haut du moteur de pompe.
+            height: 1.9,
+            cable_height: 1.4,
+        },
+        BuildingKind::AirIntake => Dims {
+            half: 1.0,
+            // Jusqu'au haut de la grille d'admission.
+            height: 2.2,
+            cable_height: 1.4,
+        },
+        BuildingKind::HeliumWell => Dims {
+            half: 1.5,
+            // Jusqu'au sommet du chevalet de captage.
+            height: 3.2,
+            cable_height: 1.8,
+        },
+        BuildingKind::FluidReservoir => Dims {
+            half: 1.5,
+            height: 3.2,
+            cable_height: 0.0,
         },
     }
 }
@@ -140,19 +216,20 @@ pub fn output_ports(kind: BuildingKind) -> &'static [Vec3] {
         Vec3::new(-1.0, 0.5, 0.0),
         Vec3::new(1.0, 0.5, 0.0),
     ];
+    if kind.crafter().is_some() {
+        return if kind.output_ports() > 0 {
+            &CRAFTER
+        } else {
+            &[]
+        };
+    }
     match kind {
         BuildingKind::Extractor => &EXTRACTOR,
         BuildingKind::Furnace => &FURNACE,
-        BuildingKind::Assembler | BuildingKind::Crusher | BuildingKind::Mill => &CRAFTER,
         BuildingKind::Storage => &STORAGE,
-        BuildingKind::Splitter => &ROUTER_SIDES,
+        BuildingKind::Splitter | BuildingKind::SmartSplitter => &ROUTER_SIDES,
         BuildingKind::Merger => &ROUTER_FRONT,
-        BuildingKind::Generator
-        | BuildingKind::Pole
-        | BuildingKind::Hub
-        | BuildingKind::BiomassBurner
-        | BuildingKind::CoalGenerator
-        | BuildingKind::Foundation => &[],
+        _ => &[],
     }
 }
 
@@ -167,7 +244,21 @@ pub fn module_sockets(kind: BuildingKind) -> &'static [Vec3] {
     const CRUSHER: [Vec3; 2] = [Vec3::new(-0.7, 1.22, -0.75), Vec3::new(0.7, 1.22, -0.75)];
     // Sur le capot, à l'arrière des cylindres.
     const MILL: [Vec3; 2] = [Vec3::new(-0.7, 1.02, 0.75), Vec3::new(0.7, 1.02, 0.75)];
+    // Ateliers génériques : devant le bloc de l'atelier, sur le plateau.
+    const WORKSHOP: [Vec3; 2] = [Vec3::new(-0.7, 1.12, -0.75), Vec3::new(0.7, 1.12, -0.75)];
     match kind {
+        BuildingKind::Press
+        | BuildingKind::Lathe
+        | BuildingKind::Foundry
+        | BuildingKind::Winder
+        | BuildingKind::Kiln
+        | BuildingKind::ProcessPlant
+        | BuildingKind::Refinery
+        | BuildingKind::ElectrolysisCell
+        | BuildingKind::Bench
+        | BuildingKind::Autoclave
+        | BuildingKind::Cleanroom
+        | BuildingKind::Hangar => &WORKSHOP,
         BuildingKind::Extractor => &EXTRACTOR,
         BuildingKind::Furnace => &FURNACE,
         BuildingKind::Assembler => &ASSEMBLER,
@@ -202,16 +293,24 @@ pub fn input_ports(kind: BuildingKind) -> &'static [Vec3] {
         Vec3::new(-1.0, 0.5, 0.0),
         Vec3::new(1.0, 0.5, 0.0),
     ];
+    // Machines à recettes : une, deux ou trois prises à l'arrière, selon leurs ingrédients.
+    const TWO: [Vec3; 2] = [Vec3::new(-0.6, 0.6, 1.5), Vec3::new(0.6, 0.6, 1.5)];
+    if let Some(crafter) = kind.crafter() {
+        return match crafter.inputs() {
+            0 => &[],
+            1 => &CRAFTER,
+            2 => &TWO,
+            _ => &ASSEMBLER,
+        };
+    }
     match kind {
-        BuildingKind::Splitter => &SPLITTER,
+        BuildingKind::Splitter | BuildingKind::SmartSplitter => &SPLITTER,
         BuildingKind::Merger => &MERGER,
         BuildingKind::BiomassBurner => &BIOMASS,
         BuildingKind::CoalGenerator => &COAL,
-        BuildingKind::Crusher | BuildingKind::Mill => &CRAFTER,
         BuildingKind::Furnace => &FURNACE,
         BuildingKind::Storage => &STORAGE,
         BuildingKind::Hub => &HUB,
-        BuildingKind::Assembler => &ASSEMBLER,
         _ => &[],
     }
 }
@@ -221,7 +320,37 @@ pub fn input_ports(kind: BuildingKind) -> &'static [Vec3] {
 pub fn water_intake(kind: BuildingKind) -> Option<Vec3> {
     match kind {
         BuildingKind::CoalGenerator => Some(Vec3::new(0.0, 0.0, 3.0)),
+        BuildingKind::WaterIntake => Some(Vec3::new(0.0, 0.0, 2.0)),
         _ => None,
+    }
+}
+
+/// Positions locales des prises de fluide, à rotation 0, dans l'ordre des prises (leur
+/// nombre est celui de `BuildingKind::fluid_ports`). Ateliers : entrées sur le flanc gauche
+/// (-X), sortie sur le flanc droit (+X). Pompe : à l'avant. Réservoir : un côté de chaque
+/// flanc.
+pub fn fluid_ports(kind: BuildingKind) -> Vec<Vec3> {
+    match kind {
+        BuildingKind::WaterIntake | BuildingKind::AirIntake => vec![Vec3::new(0.0, 0.7, -1.0)],
+        BuildingKind::HeliumWell => vec![Vec3::new(0.0, 0.7, -1.5)],
+        BuildingKind::FluidReservoir => {
+            vec![Vec3::new(-1.5, 0.6, 0.0), Vec3::new(1.5, 0.6, 0.0)]
+        }
+        _ => {
+            let Some(crafter) = kind.crafter() else {
+                return Vec::new();
+            };
+            let half = dims(kind).half;
+            let mut ports: Vec<Vec3> = match crafter.fluid_inputs() {
+                0 => Vec::new(),
+                1 => vec![Vec3::new(-half, 0.7, 0.0)],
+                _ => vec![Vec3::new(-half, 0.7, -0.6), Vec3::new(-half, 0.7, 0.6)],
+            };
+            if crafter.fluid_output() {
+                ports.push(Vec3::new(half, 0.7, 0.0));
+            }
+            ports
+        }
     }
 }
 
@@ -287,6 +416,23 @@ impl PlacedBuilding {
         input_ports(self.kind)
             .get(usize::from(port))
             .map(|p| self.to_world(*p))
+    }
+
+    /// Prise de fluide `port`, dans le monde.
+    pub fn fluid_world(&self, port: u8) -> Option<Vec3> {
+        fluid_ports(self.kind)
+            .get(usize::from(port))
+            .map(|p| self.to_world(*p))
+    }
+
+    /// Prise de fluide la plus proche de `aim`.
+    pub fn nearest_fluid_port(&self, aim: Vec3) -> Option<u8> {
+        fluid_ports(self.kind)
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (i as u8, self.to_world(*p).distance_squared(aim)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// Point d'accroche des câbles électriques.
@@ -420,6 +566,32 @@ impl PlacedBuildings {
         ))
     }
 
+    /// Extrémités d'une conduite.
+    pub fn pipe_ends(&self, a: FluidPort, b: FluidPort) -> Option<(Vec3, Vec3)> {
+        Some((
+            self.get(a.building)?.fluid_world(a.port)?,
+            self.get(b.building)?.fluid_world(b.port)?,
+        ))
+    }
+
+    /// Première conduite touchée par un rayon (à moins de 35 cm de son axe).
+    pub fn raycast_pipes(
+        &self,
+        sim: &SimWorld,
+        origin: Vec3,
+        direction: Vec3,
+        max_distance: f32,
+    ) -> Option<(BuildingId, f32)> {
+        sim.pipes()
+            .filter_map(|(id, p)| {
+                let [a, b] = p.ends();
+                let (a, b) = self.pipe_ends(a, b)?;
+                let (t, gap) = ray_segment(origin, direction, a, b);
+                (gap <= 0.35 && t <= max_distance).then_some((id, t))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+
     /// Premier convoyeur touché par un rayon (à moins de 40 cm de son axe).
     pub fn raycast_conveyors(
         &self,
@@ -482,6 +654,8 @@ impl PlacedBuildings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlacementError {
     NoDeposit,
+    NeedsHeliumWell,
+    NoHeliumPocket,
     OnDeposit,
     Underwater,
     TooSteep,
@@ -500,18 +674,24 @@ impl PlacementError {
     pub fn message(self) -> &'static str {
         match self {
             PlacementError::NoDeposit => "un extracteur doit être posé sur un gisement",
+            PlacementError::NeedsHeliumWell => {
+                "c'est une poche de gaz hélié : pose un puits de gaz hélié"
+            }
+            PlacementError::NoHeliumPocket => {
+                "un puits de gaz hélié doit être posé sur une poche de gaz hélié"
+            }
             PlacementError::OnDeposit => "laisse les gisements libres pour les extracteurs",
             PlacementError::Underwater => "impossible de construire dans l'eau",
             PlacementError::TooSteep => {
                 "terrain trop pentu (socle de plus de 2,5 m) : pose des fondations"
             }
-            PlacementError::DepositOccupied => "ce gisement a déjà un extracteur",
+            PlacementError::DepositOccupied => "ce site a déjà un extracteur ou un puits",
             PlacementError::BlockedByRock => "un rocher gêne : détruis-le d'abord",
             PlacementError::BlockedByPlant => {
                 "de la végétation gêne : récolte-la d'abord (clic gauche)"
             }
             PlacementError::NeedsWater => {
-                "la prise d'eau (arrière) doit plonger dans l'eau : pose-la au bord du rivage, dos à la mer"
+                "la prise d'eau (arrière) doit plonger dans l'eau : pose-la au bord du rivage, dos à l'eau"
             }
             PlacementError::TooDeep => "eau trop profonde pour les pilotis (3 m au plus)",
             PlacementError::NotSupported => {
@@ -696,6 +876,78 @@ pub fn preview_conveyor(
     })
 }
 
+/// Problème empêchant la pose d'une conduite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PipeIssue {
+    /// Pas encore de prise d'arrivée visée.
+    NoTarget,
+    Rule(PipeError),
+    ThroughTerrain,
+}
+
+impl PipeIssue {
+    pub fn message(self) -> String {
+        match self {
+            PipeIssue::NoTarget => "vise la prise de fluide (bloc vert) d'un autre bâtiment".into(),
+            PipeIssue::Rule(error) => error.message(),
+            PipeIssue::ThroughTerrain => "la conduite traverserait le relief".into(),
+        }
+    }
+}
+
+/// Aperçu d'une conduite en cours de pose.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PipePreview {
+    pub from: FluidPort,
+    pub to: Option<FluidPort>,
+    pub start: Vec3,
+    pub end: Vec3,
+    pub result: Result<(), PipeIssue>,
+}
+
+/// Évalue une conduite partant de la prise `from`, vers la prise la plus proche du point
+/// visé sur le bâtiment `to` (ou, à défaut, vers le point `aim`, pour l'aperçu).
+pub fn preview_pipe(
+    from: FluidPort,
+    to: Option<BuildingId>,
+    aim: Vec3,
+    sim: &SimWorld,
+    placed: &PlacedBuildings,
+    field: &HeightField,
+) -> Option<PipePreview> {
+    let start = placed.get(from.building)?.fluid_world(from.port)?;
+    let target = to.and_then(|id| {
+        let building = placed.get(id)?;
+        let port = building.nearest_fluid_port(aim)?;
+        Some((
+            FluidPort { building: id, port },
+            building.fluid_world(port)?,
+        ))
+    });
+    let end = target.map_or(aim, |(_, at)| at);
+    let result = match (to, target) {
+        (None, _) => Err(PipeIssue::NoTarget),
+        (Some(_), None) => Err(PipeIssue::Rule(PipeError::NoSuchPort)),
+        (Some(_), Some((port, _))) => sim
+            .check_pipe(from, port, start.distance(end))
+            .map_err(PipeIssue::Rule)
+            .and_then(|()| {
+                if passes_above_terrain(start, end, field) {
+                    Ok(())
+                } else {
+                    Err(PipeIssue::ThroughTerrain)
+                }
+            }),
+    };
+    Some(PipePreview {
+        from,
+        to: target.map(|(port, _)| port),
+        start,
+        end,
+        result,
+    })
+}
+
 /// Entrée libre de `building` la plus proche de `aim` (la première s'il n'y en a aucune de
 /// libre : la règle `InputTaken` le signalera).
 fn nearest_input(id: BuildingId, building: &PlacedBuilding, aim: Vec3, sim: &SimWorld) -> u8 {
@@ -807,7 +1059,12 @@ pub fn preview(
         }
     } else {
         let (x, z) = match (kind, deposit) {
-            (BuildingKind::Extractor, Some(d)) if aimed.is_none() => (d.x, d.z),
+            (BuildingKind::Extractor, Some(d)) if aimed.is_none() && !d.kind.is_gas_pocket() => {
+                (d.x, d.z)
+            }
+            (BuildingKind::HeliumWell, Some(d)) if aimed.is_none() && d.kind.is_gas_pocket() => {
+                (d.x, d.z)
+            }
             _ => (
                 (aim.x / GRID_M).round() * GRID_M,
                 (aim.z / GRID_M).round() * GRID_M,
@@ -859,6 +1116,7 @@ pub fn preview(
         MAX_FOUNDATION_M
     };
     let (min_x, max_x, min_z, max_z) = (x - half, x + half, z - half, z + half);
+    let on_site = matches!(kind, BuildingKind::Extractor | BuildingKind::HeliumWell);
     let result = if let Footing::OnFoundation(top) = footing
         && !ctx.placed.supports(x, z, half, top)
     {
@@ -871,7 +1129,13 @@ pub fn preview(
         Err(PlacementError::NeedsWater)
     } else if kind == BuildingKind::Extractor && (deposit.is_none() || on_slab) {
         Err(PlacementError::NoDeposit)
-    } else if kind != BuildingKind::Extractor && !on_slab && touches_deposit {
+    } else if kind == BuildingKind::Extractor && deposit.is_some_and(|d| d.kind.is_gas_pocket()) {
+        Err(PlacementError::NeedsHeliumWell)
+    } else if kind == BuildingKind::HeliumWell
+        && (on_slab || !deposit.is_some_and(|d| d.kind.is_gas_pocket()))
+    {
+        Err(PlacementError::NoHeliumPocket)
+    } else if !on_site && !on_slab && touches_deposit {
         Err(PlacementError::OnDeposit)
     } else if matches!(footing, Footing::Beside(top) if plateau > top + 0.01) {
         Err(PlacementError::TerrainInTheWay)
@@ -883,9 +1147,7 @@ pub fn preview(
         }
     {
         Err(PlacementError::TooSteep)
-    } else if deposit
-        .is_some_and(|d| kind == BuildingKind::Extractor && ctx.sim.extractor_on(d.id).is_some())
-    {
+    } else if deposit.is_some_and(|d| on_site && ctx.sim.extractor_on(d.id).is_some()) {
         Err(PlacementError::DepositOccupied)
     } else if ctx.placed.iter().any(|(_, other)| building.overlaps(other)) {
         Err(PlacementError::BlockedByBuilding)
@@ -938,7 +1200,7 @@ pub fn connections(kind: BuildingKind, x: f32, z: f32, sim: &SimWorld) -> usize 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::deposits::DepositConfig;
+    use crate::world::deposits::{DepositConfig, ResourceKind};
     use crate::world::generation::{WorldGenConfig, WorldSeed};
     use crate::world::rocks::RockConfig;
 
@@ -1449,5 +1711,58 @@ mod tests {
 
         assert!(placed.remove(BuildingId(7)).is_some());
         assert_eq!(placed.raycast(origin, Vec3::X, 10.0), None);
+    }
+
+    #[test]
+    fn helium_well_snaps_to_helium_pocket_and_rejects_ore_deposits() {
+        let seed = WorldSeed(42);
+        let field = HeightField::generate(seed, &WorldGenConfig::default());
+        let rocks = RockField::generate(seed, &field, &RockConfig::default());
+        let deposits = DepositField::generate_world(seed, &field, &rocks);
+        let mut w = World {
+            field,
+            rocks,
+            deposits,
+            plants: Vegetation::default(),
+            sim: SimWorld::default(),
+            placed: PlacedBuildings::default(),
+        };
+        let pocket = w
+            .deposits
+            .all()
+            .iter()
+            .find(|d| d.kind == ResourceKind::Helium)
+            .expect("poche de gaz hélié")
+            .clone();
+        let pocket_aim = Vec3::new(
+            pocket.x + 0.8,
+            w.field.height_at(pocket.x, pocket.z),
+            pocket.z - 0.5,
+        );
+        // Un extracteur ne peut pas se poser sur une poche de gaz.
+        assert_eq!(
+            try_place(&w, BuildingKind::Extractor, pocket_aim, FAR).result,
+            Err(PlacementError::NeedsHeliumWell)
+        );
+        // Un puits de gaz hélié refuse un gisement de minerai ou un sol vide.
+        assert_eq!(
+            try_place(&w, BuildingKind::HeliumWell, starter_aim(&w), FAR).result,
+            Err(PlacementError::NoHeliumPocket)
+        );
+        assert_eq!(
+            try_place(&w, BuildingKind::HeliumWell, spawn_aim(&w), FAR).result,
+            Err(PlacementError::NoHeliumPocket)
+        );
+        // Sur la poche de gaz : aligné au centre et accepté.
+        let ok = try_place(&w, BuildingKind::HeliumWell, pocket_aim, FAR);
+        assert_eq!(ok.result, Ok(()));
+        assert_eq!((ok.building.x, ok.building.z), (pocket.x, pocket.z));
+        // Une fois occupée, un second puits est refusé.
+        let id = w.sim.add_helium_well(&pocket);
+        w.placed.insert(id, ok.building);
+        assert_eq!(
+            try_place(&w, BuildingKind::HeliumWell, pocket_aim, FAR).result,
+            Err(PlacementError::DepositOccupied)
+        );
     }
 }

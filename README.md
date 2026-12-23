@@ -80,6 +80,7 @@ Limites connues : [`docs/known-issues.md`](docs/known-issues.md).
 | `cargo dev -- --seed 42 --showcase` | Usine vitrine qui fabrique tous les objets ; `--showcase=chests` pour des coffres au lieu des lignes longue distance |
 | `cargo dev -- --seed 42 --demo --screenshot screenshots/vue.png` | Prend les vues fixes (usine, détail, paysage, carte, menus, puis chaque biome au sol et en l'air) puis quitte (voir [`docs/visual-style.md`](docs/visual-style.md)) |
 | `cargo run --release -- --seed 42 --demo --screenshot shots/v.png --bench` | Mêmes vues, tenues 4 fois plus longtemps : FPS moyen et pire frame de chaque vue dans les logs (voir [`docs/known-issues.md`](docs/known-issues.md)) |
+| `cargo dev -- --seed 42 --demo --window 1280x720 --screenshot shots/v.png --views machine,construction` | Fenêtre de la taille donnée (vérifier l'interface en fenêtré) et seulement les vues nommées (`machine`, `inventaire`, `construction`, `options`, `pause`…) |
 | `cargo dev -- --title-screenshot screenshots/titre.png` | Capture l'écran titre puis quitte |
 | `cargo test --features dev stress -- --ignored --nocapture` | Test de charge (1 000 bâtiments) |
 | `cargo run --release` | Lance une build optimisée (plus longue à compiler) |
@@ -150,7 +151,7 @@ Restent en Rust : le générateur créatif, le prix du convoyeur au mètre, les 
 src/
 ├── main.rs          # assemblage de l'application ; charge le catalogue avant tout monde
 ├── catalog/         # catalogues JSON : lecture stricte, résolution des identifiants, contrôles (Rust pur)
-├── config.rs        # options de lancement (--seed, --demo, --showcase, --name, --load, --screenshot, --bench)
+├── config.rs        # options de lancement (--seed, --demo, --showcase, --name, --load, --screenshot, --bench, --window, --views)
 ├── scene.rs         # scène de démonstration (--demo)
 ├── showcase.rs      # usine vitrine (--showcase) : site, plateforme, plan, poteaux, lignes
 ├── game.rs          # écrans (titre / en jeu), session, mise en place et nettoyage d'un monde

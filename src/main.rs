@@ -6,6 +6,7 @@
 mod app;
 mod building;
 mod catalog;
+mod cinema;
 mod collision;
 mod config;
 mod debug;
@@ -20,6 +21,9 @@ mod scene;
 mod settings;
 mod showcase;
 mod simulation;
+mod sound;
+mod stargate;
+mod tour;
 mod ui;
 mod world;
 
@@ -56,7 +60,10 @@ fn main() -> AppExit {
     let mut app = App::new();
     app.insert_resource(building::DemoRequested(options.demo))
         .insert_resource(building::ShowcaseRequested(options.showcase))
-        .insert_resource(debug::capture::CaptureRequest(options.screenshot.clone()))
+        .insert_resource(debug::capture::CaptureRequest(
+            options.screenshot.clone(),
+            options.views.clone(),
+        ))
         .insert_resource(debug::capture::CaptureBench(options.bench))
         .insert_resource(debug::capture::TitleCaptureRequest(
             options.title_screenshot.clone(),
@@ -66,6 +73,7 @@ fn main() -> AppExit {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Project Ascension".into(),
+                        resolution: options.window.map_or_else(default, |(w, h)| (w, h).into()),
                         ..default()
                     }),
                     ..default()
@@ -82,6 +90,7 @@ fn main() -> AppExit {
             game::GamePlugin,
             app::AppStatePlugin,
             world::WorldPlugin,
+            cinema::CinemaPlugin,
             player::PlayerPlugin,
             simulation::SimulationPlugin,
             interaction::InteractionPlugin,
@@ -91,7 +100,10 @@ fn main() -> AppExit {
             settings::SettingsPlugin,
             ui::ScreensPlugin,
             debug::DebugPlugin,
-        ));
+            sound::SoundPlugin,
+        ))
+        // Pour les vidéos : porte des étoiles (décor) et visite guidée (F2).
+        .add_plugins((stargate::StargatePlugin, tour::TourPlugin));
 
     // Options de lancement : on saute l'écran titre et on joue directement.
     if let Some(slot) = &options.load {

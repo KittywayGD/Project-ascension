@@ -34,10 +34,12 @@ pub enum ResourceKind {
     RockSalt,
     Graphite,
     Magnesite,
+    // v7 : poche de gaz hélié (captée par le puits de gaz hélié, en conduite).
+    Helium,
 }
 
 impl ResourceKind {
-    pub const ALL: [ResourceKind; 15] = [
+    pub const ALL: [ResourceKind; 16] = [
         ResourceKind::Iron,
         ResourceKind::Copper,
         ResourceKind::Gold,
@@ -53,6 +55,7 @@ impl ResourceKind {
         ResourceKind::RockSalt,
         ResourceKind::Graphite,
         ResourceKind::Magnesite,
+        ResourceKind::Helium,
     ];
 
     /// Ressources des mondes v3 à v5, placées avant les minerais du catalogue.
@@ -83,11 +86,15 @@ impl ResourceKind {
             ResourceKind::RockSalt => "sel gemme",
             ResourceKind::Graphite => "graphite",
             ResourceKind::Magnesite => "magnésite",
+            ResourceKind::Helium => "gaz hélié",
         }
     }
 
-    /// « gisement de fer », « gisement d'or ».
+    /// « gisement de fer », « gisement d'or », « poche de gaz hélié ».
     pub fn deposit_name(self) -> String {
+        if self == ResourceKind::Helium {
+            return "poche de gaz hélié".into();
+        }
         let name = self.name();
         let link = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
             "d'"
@@ -95,6 +102,16 @@ impl ResourceKind {
             "de "
         };
         format!("gisement {link}{name}")
+    }
+
+    /// Vrai pour une poche de gaz captée par un puits de gaz hélié (et non un extracteur).
+    pub fn is_gas_pocket(self) -> bool {
+        self == ResourceKind::Helium
+    }
+
+    /// Vrai pour les gisements solides extractibles à la main (hors pétrole et gaz).
+    pub fn is_hand_mineable(self) -> bool {
+        !matches!(self, ResourceKind::Oil | ResourceKind::Helium)
     }
 
     /// Biome hors duquel la ressource n'existe pas (mondes à biomes) ; `None` si elle se
@@ -115,7 +132,8 @@ impl ResourceKind {
             | ResourceKind::Coal
             | ResourceKind::Quartz
             | ResourceKind::Limestone
-            | ResourceKind::Clay => None,
+            | ResourceKind::Clay
+            | ResourceKind::Helium => None,
         }
     }
 
@@ -139,6 +157,8 @@ impl ResourceKind {
             ResourceKind::Quartz => [0.0, 0.6, 0.0, 0.0, 1.0],
             ResourceKind::Limestone => [0.8, 1.0, 0.0, 0.0, 0.0],
             ResourceKind::Clay => [0.5, 0.5, 0.0, 1.0, 0.0],
+            // Poches de gaz hélié : évents tectoniques en badlands et montagnes.
+            ResourceKind::Helium => [0.0, 0.0, 0.7, 0.0, 1.0],
             ResourceKind::Gold
             | ResourceKind::Oil
             | ResourceKind::Uranium
@@ -175,6 +195,15 @@ impl Purity {
             Purity::Impure => "impur",
             Purity::Normal => "normal",
             Purity::Pure => "pur",
+        }
+    }
+
+    /// Quantité de minerai obtenue à chaque coup de minage manuel.
+    pub fn hand_mine_yield(self) -> u32 {
+        match self {
+            Purity::Impure => 1,
+            Purity::Normal => 2,
+            Purity::Pure => 3,
         }
     }
 }
@@ -658,6 +687,7 @@ impl DepositField {
             Self::generate_industrial(seed, field, rocks)
         };
         world.add_catalog_ores(seed, field, rocks);
+        world.add_helium_pockets(seed, field, rocks);
         world
     }
 
@@ -778,6 +808,98 @@ impl DepositField {
             });
         }
         self.required.extend(TARGETS.map(|(kind, ..)| kind));
+        self.reindex(size_m);
+    }
+
+    /// v7 : poches de gaz hélié, ajoutées après les minerais du catalogue. Les mondes v2–v6
+    /// gardent leurs identifiants de gisements et de plantes, et gagnent ces poches.
+    fn add_helium_pockets(&mut self, seed: WorldSeed, field: &HeightField, rocks: &RockField) {
+        let base = DepositConfig {
+            spawn_clearance_m: 80.0,
+            ..DepositConfig::default()
+        };
+        let by_biome = Biome::ALL.map(|biome| base.in_biome(biome));
+        let spawn = field.find_spawn().unwrap_or((0.0, 0.0));
+        let size_m = field.config().size_m;
+        let half = field.config().half_size();
+        let span = 2.0 * (half - base.margin_m);
+        let scale = area_scale(size_m);
+        let target = scale * if field.config().biomes { 2 } else { 1 };
+        let mut rng = SplitMix64::new(seed.0 ^ 0x4E11_0000_0000_0007);
+        let initial_count = self.deposits.len();
+        let mut sites = Sites::new(
+            size_m,
+            self.deposits
+                .iter()
+                .map(|d| (d.kind, d.purity, d.x, d.z))
+                .collect(),
+        );
+        let mut placed = 0;
+        for _ in 0..base.attempts_per_kind * scale {
+            let (u, v, p) = (rng.next_f64() as f32, rng.next_f64() as f32, rng.next_f64());
+            let roll = rng.next_f64();
+            if placed >= target {
+                continue;
+            }
+            let x = u * span - span / 2.0;
+            let z = v * span - span / 2.0;
+            if dist_sq((x, z), spawn) < base.spawn_clearance_m * base.spawn_clearance_m {
+                continue;
+            }
+            let biome = field.biome_at(x, z);
+            let abundance = field
+                .biome_weights(x, z)
+                .map_or(1.0, |weights| ResourceKind::Helium.abundance(&weights));
+            let config = biome.map_or(&base, |b| &by_biome[b as usize]);
+            if roll < abundance
+                && site_ok(
+                    field,
+                    rocks,
+                    &sites,
+                    ResourceKind::Helium,
+                    x,
+                    z,
+                    config,
+                    true,
+                )
+            {
+                let purity = match p {
+                    p if p < 0.3 => Purity::Impure,
+                    p if p < 0.85 => Purity::Normal,
+                    _ => Purity::Pure,
+                };
+                sites.push((ResourceKind::Helium, purity, x, z));
+                placed += 1;
+            }
+        }
+        // Sécurité : au moins une poche de gaz hélié sur chaque carte.
+        if placed == 0 {
+            let tight = DepositConfig {
+                min_distance_any_m: 14.0,
+                flat_tolerance_m: 1.4,
+                spawn_clearance_m: 30.0,
+                ..base.clone()
+            };
+            if let Some((x, z)) =
+                find_resource_site(field, rocks, &sites, ResourceKind::Helium, &base).or_else(
+                    || find_resource_site(field, rocks, &sites, ResourceKind::Helium, &tight),
+                )
+            {
+                sites.push((ResourceKind::Helium, Purity::Normal, x, z));
+            }
+        }
+        for (kind, purity, x, z) in sites.list.into_iter().skip(initial_count) {
+            let id = DepositId(self.deposits.len() as u32);
+            self.deposits.push(Deposit {
+                id,
+                kind,
+                purity,
+                x,
+                z,
+                radius: base.radius_m,
+            });
+        }
+        self.required.push(ResourceKind::Helium);
         self.reindex(size_m);
     }
 
@@ -1241,16 +1363,21 @@ mod tests {
         }
     }
 
-    /// Chaque ressource donne un objet du catalogue, sous le même identifiant.
+    /// Chaque ressource donne un objet (ou un fluide pour le gaz hélié) du catalogue.
     #[test]
     fn every_resource_is_in_the_catalog() {
         let catalog = include_str!("../../assets/data/recipes.json");
         for kind in ResourceKind::ALL {
-            let item = crate::inventory::ItemKind::ore_of(kind);
-            assert!(
-                catalog.contains(&format!("\"id\": \"{item:?}\"")),
-                "{item:?} absent de recipes.json"
-            );
+            if kind.is_gas_pocket() {
+                assert!(crate::inventory::ItemKind::ore_of(kind).is_none());
+                assert!(catalog.contains("\"id\": \"WellGas\""));
+            } else {
+                let item = crate::inventory::ItemKind::ore_of(kind).expect("minerai");
+                assert!(
+                    catalog.contains(&format!("\"id\": \"{item:?}\"")),
+                    "{item:?} absent de recipes.json"
+                );
+            }
         }
     }
 
@@ -1259,6 +1386,7 @@ mod tests {
         assert_eq!(ResourceKind::Iron.deposit_name(), "gisement de fer");
         assert_eq!(ResourceKind::Clay.deposit_name(), "gisement d'argile");
         assert_eq!(ResourceKind::Uranium.deposit_name(), "gisement d'uranium");
+        assert_eq!(ResourceKind::Helium.deposit_name(), "poche de gaz hélié");
     }
 
     #[test]
@@ -1274,5 +1402,58 @@ mod tests {
         assert_eq!(Purity::Impure.rate_percent(), 50);
         assert_eq!(Purity::Normal.rate_percent(), 100);
         assert_eq!(Purity::Pure.rate_percent(), 200);
+    }
+
+    #[test]
+    fn only_solid_deposits_are_hand_mineable() {
+        assert!(!ResourceKind::Oil.is_hand_mineable());
+        assert!(!ResourceKind::Helium.is_hand_mineable());
+        assert!(ResourceKind::Helium.is_gas_pocket());
+        for kind in ResourceKind::ALL {
+            assert_eq!(
+                kind.is_hand_mineable(),
+                !matches!(kind, ResourceKind::Oil | ResourceKind::Helium)
+            );
+        }
+        assert_eq!(Purity::Impure.hand_mine_yield(), 1);
+        assert_eq!(Purity::Normal.hand_mine_yield(), 2);
+        assert_eq!(Purity::Pure.hand_mine_yield(), 3);
+    }
+
+    /// v7 : les poches de gaz hélié s'ajoutent après les minerais v6 sans changer aucun
+    /// gisement existant, et chaque monde en comporte au moins une.
+    #[test]
+    fn helium_pockets_are_added_after_v6_deposits() {
+        for seed in [1, 7, 42] {
+            for config in [
+                WorldGenConfig::default(),
+                WorldGenConfig::biome_island(2048),
+            ] {
+                let field = HeightField::generate(WorldSeed(seed), &config);
+                let rocks = RockField::generate(WorldSeed(seed), &field, &RockConfig::default());
+                let mut v6 = if config.biomes {
+                    DepositField::generate_biomes(WorldSeed(seed), &field, &rocks)
+                } else {
+                    DepositField::generate_industrial(WorldSeed(seed), &field, &rocks)
+                };
+                v6.add_catalog_ores(WorldSeed(seed), &field, &rocks);
+                let v7 = DepositField::generate_world(WorldSeed(seed), &field, &rocks);
+                assert_eq!(&v7.all()[..v6.all().len()], v6.all());
+                let helium: Vec<_> = v7
+                    .all()
+                    .iter()
+                    .skip(v6.all().len())
+                    .filter(|d| d.kind == ResourceKind::Helium)
+                    .collect();
+                assert!(
+                    !helium.is_empty(),
+                    "seed {seed}, {} m : aucune poche de gaz hélié",
+                    config.size_m
+                );
+                for d in helium {
+                    assert!(v7.is_late(d));
+                }
+            }
+        }
     }
 }
